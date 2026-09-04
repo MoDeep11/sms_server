@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: backend
+
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE}
+
+  grpc:
+    client:
+      channel:
+        ai:
+          target: ${AI_GRPC_TARGET:static://localhost:50051}
+          ssl:
+            enabled: ${AI_GRPC_SSL_ENABLED}
+
+server:
+  port: 8080
+
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
