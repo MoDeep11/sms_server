@@ -14,7 +14,7 @@ import java.util.UUID
 @Entity
 @Table(name = "sign")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class SignEntity (
+class SignEntity ( // todo -> 컬럼 null 여부 고민해보기
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long,
 
