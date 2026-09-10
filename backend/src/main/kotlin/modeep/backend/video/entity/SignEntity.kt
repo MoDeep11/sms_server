@@ -8,15 +8,16 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import lombok.AccessLevel
 import lombok.NoArgsConstructor
+import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.util.UUID
 
 @Entity
-@Table(name = "sign")
+@Table(name = "sign_translation")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class SignEntity ( // todo -> 컬럼 null 여부 고민해보기
+class SignEntity (
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long,
+    val id: Long? = null,
 
     @Column(nullable = false)
     val requestId: UUID,
@@ -25,16 +26,16 @@ class SignEntity ( // todo -> 컬럼 null 여부 고민해보기
     val status: String, // 나중에 enum 객체 정의해서 그거로 바꾸기
 
     @Column(nullable = false)
-    val lastStoredSequence: Long,
+    val lastStoredSequence: Int,
 
-    @Column(nullable = false)
-    val resultAudioObjectKey: String,
+    @Column(nullable = true, length = 500)
+    val resultAudioObjectKey: String? = null,
 
-    @Column(nullable = false)
-    val audioEncoding: String,
+    @Column(nullable = true, length = 30)
+    val audioEncoding: String? = null,
 
-    @Column(nullable = false)
-    val confidence: Double,
+    @Column(nullable = true, precision = 5, scale = 4)
+    val confidence: BigDecimal? = null,
 
     @Column(nullable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),

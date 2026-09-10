@@ -1,6 +1,5 @@
 package modeep.backend.video.entity
 
-import jakarta.persistence.AccessType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
@@ -9,38 +8,36 @@ import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
-import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import lombok.AccessLevel
 import lombok.NoArgsConstructor
 import java.time.LocalDateTime
-import java.util.zip.Checksum
 
-@Table(name = "sign_frame")
+@Table(name = "sign_frame_batch")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
-class SignFrameEntity (// todo -> 컬럼 null 여부 고민해보기
+class SignFrameEntity (
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long,
+    val id: Long? = null,
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "frame_id")
-    val signTranslationId: SignEntity? = null,
-
-    @Column(nullable = false)
-    val sequence: Long,
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "sign_translation_id", nullable = false)
+    val signTranslationId: SignEntity,
 
     @Column(nullable = false)
+    val sequence: Int,
+
+    @Column(nullable = false, length = 500)
     val s3ObjectKey: String,
 
     @Column(nullable = false)
-    val frameCount: Long,
+    val frameCount: Int,
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20)
     val encoding: String,
 
-    @Column(nullable = false)
-    val checksumSha256: String,
+    @Column(nullable = true, length = 64, columnDefinition = "char(64)")
+    val checksumSha256: String? = null,
 
     @Column(nullable = false)
     val receivedAt: LocalDateTime,
