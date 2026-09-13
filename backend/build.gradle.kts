@@ -41,6 +41,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.modulith:spring-modulith-starter-jpa")
     implementation("org.projectlombok:lombok")
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
     runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 
     // modular monolith
