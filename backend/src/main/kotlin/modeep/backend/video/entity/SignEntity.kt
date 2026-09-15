@@ -17,7 +17,7 @@ import java.util.UUID
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class SignEntity (
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long? = null,
+    val id: Long,
 
     @Column(nullable = false)
     val requestId: UUID,
