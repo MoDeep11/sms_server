@@ -9,6 +9,8 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import org.hibernate.annotations.OnDelete
+import org.hibernate.annotations.OnDeleteAction
 import java.time.LocalDateTime
 
 @Entity
@@ -17,21 +19,30 @@ open class SpeechAudioChunkEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     open val id: Long? = null,
+
+    @OnDelete(action = OnDeleteAction.CASCADE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "speech_translation_id", nullable = false)
+    @JoinColumn(name = "speech_translation_id", nullable = false, unique = true)
     open val speechTranslation: SpeechTranslationEntity,
-    @Column(nullable = false)
+
+    @Column(nullable = false, unique = true)
     open val sequence: Int,
+
     @Column(name = "audio_data", nullable = false, columnDefinition = "bytea")
     open val audioData: ByteArray,
+
     @Column(nullable = false, length = 30)
     open val encoding: String,
+
     @Column(name = "duration_ms", nullable = false)
     open val durationMs: Int,
+
     @Column(name = "sample_rate_hz")
     open val sampleRateHz: Int? = null,
+
     @Column
     open val channels: Int? = null,
+
     @Column(name = "received_at", nullable = false)
     open val receivedAt: LocalDateTime = LocalDateTime.now(),
 )
