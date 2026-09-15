@@ -21,13 +21,13 @@ class SignFrameEntity (
     val id: Long,
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "sign_translation_id", nullable = false)
+    @JoinColumn(name = "sign_translation_id", nullable = false, unique = true)
     val signTranslationId: SignEntity,
 
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true)
     val sequence: Int,
 
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     val s3ObjectKey: String,
 
     @Column(nullable = false)

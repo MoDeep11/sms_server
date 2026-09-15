@@ -25,6 +25,9 @@ class SignEntity (
     @Column(nullable = false)
     val status: String, // 나중에 enum 객체 정의해서 그거로 바꾸기
 
+    @Column(nullable = true)
+    val resultText : String?,
+
     @Column(nullable = false)
     val lastStoredSequence: Int,
 
