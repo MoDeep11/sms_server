@@ -32,6 +32,7 @@ dependencies {
 
     // spring web
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-websocket")
 
     // validation
     implementation("org.springframework.boot:spring-boot-starter-validation")
