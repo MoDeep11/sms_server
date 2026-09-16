@@ -20,6 +20,10 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+translation:
+  websocket:
+    allowed-origins: ${TRANSLATION_WS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+
 logging:
   level:
     root: ${LOG_LEVEL:INFO}
