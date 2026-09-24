@@ -1,20 +1,19 @@
 package modeep.backend.audio.entity
 
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.FetchType
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
-import jakarta.persistence.Id
-import jakarta.persistence.JoinColumn
-import jakarta.persistence.ManyToOne
-import jakarta.persistence.Table
+import jakarta.persistence.*
 import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "speech_audio_chunk")
+@Table(
+    name = "speech_audio_chunk",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_speech_chunk_translation_sequence",
+            columnNames = ["speech_translation_id", "sequence"],
+        )]
+)
 open class SpeechAudioChunkEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -22,10 +21,10 @@ open class SpeechAudioChunkEntity(
 
     @OnDelete(action = OnDeleteAction.CASCADE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "speech_translation_id", nullable = false, unique = true)
+    @JoinColumn(name = "speech_translation_id", nullable = false)
     open val speechTranslation: SpeechTranslationEntity,
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     open val sequence: Int,
 
     @Column(name = "audio_data", nullable = false, columnDefinition = "bytea")

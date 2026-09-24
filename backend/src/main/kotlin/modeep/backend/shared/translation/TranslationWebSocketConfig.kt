@@ -31,6 +31,8 @@ import org.springframework.web.util.UriComponentsBuilder
 class TranslationWebSocketConfig(
     @Qualifier("clientOutboundChannel")
     private val outboundChannel: ObjectProvider<MessageChannel>,
+
+    //허용할 주소
     @Value(
         "\${translation.websocket.allowed-origins:" +
                 "http://localhost:5173,http://localhost:3000}",
@@ -48,6 +50,8 @@ class TranslationWebSocketConfig(
      *      &clientType=WEB
      *      &clientVersion=1.0.0
      */
+
+    // 엔드포인트 설정
     override fun registerStompEndpoints(registry: StompEndpointRegistry) {
         registry.setPreserveReceiveOrder(true)
 
@@ -62,9 +66,11 @@ class TranslationWebSocketConfig(
      * /queue prefix routes to the simple broker.
      * /user prefix routes to a session-specific user destination.
      */
+
+    //메세지 브로커 설정
     override fun configureMessageBroker(registry: MessageBrokerRegistry) {
-        registry.setApplicationDestinationPrefixes("/app")
-        registry.setUserDestinationPrefix("/user")
+        registry.setApplicationDestinationPrefixes("/app") //서버 요청 들어올때 앞에붙는 prefix
+        registry.setUserDestinationPrefix("/user") //subscribe에 전송할때 앞에붙는 prefix
 
         registry.enableSimpleBroker("/queue")
 
@@ -80,7 +86,7 @@ class TranslationWebSocketConfig(
     ) {
         registration
             .setMessageSizeLimit(MediaPolicy().maxMessageBytes)
-            .setTimeToFirstMessage(30_000)
+            .setTimeToFirstMessage(30_000) // 연결 후 30초동안 아무것도 없으면 꺼짐
     }
 
     /**
