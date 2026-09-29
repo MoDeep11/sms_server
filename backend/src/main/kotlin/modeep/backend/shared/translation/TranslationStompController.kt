@@ -1,16 +1,23 @@
 package modeep.backend.shared.translation
 
+import modeep.backend.shared.translation.dto.TranslationError
+import modeep.backend.shared.translation.dto.TranslationMode
+import modeep.backend.shared.translation.dto.TranslationResponse
+import modeep.backend.shared.translation.dto.response.ReadyData
 import org.slf4j.LoggerFactory
 import org.springframework.messaging.Message
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler
 import org.springframework.messaging.handler.annotation.MessageMapping
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor
+import org.springframework.messaging.simp.SimpMessageType
+import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.messaging.simp.annotation.SendToUser
 import org.springframework.stereotype.Controller
 
 @Controller
 class TranslationStompController(
     private val service: TranslationService,
+    private val messagingTemplate: SimpMessagingTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -36,16 +43,32 @@ class TranslationStompController(
      *
      * VIDEO_CHUNK, AUDIO_CHUNK, COMMIT을 동일 destination으로 보내고
      * payload의 type 값으로 구분한다.
+     *
+     * 요청 하나에 ACK와 PARTIAL/FINAL처럼 응답이 여러 개일 수 있어
+     * 반환값 대신 요청한 연결에 순서대로 하나씩 보낸다.
      */
     @MessageMapping("/translations")
-    @SendToUser("/queue/translations", broadcast = false)
     fun receive(
         message: Message<ByteArray>,
         headers: SimpMessageHeaderAccessor,
-    ): TranslationResponse? {
-        return service.receive(
+    ) {
+        val sessionId = sessionId(headers)
+        service.receive(
             json = message.payload.toString(Charsets.UTF_8),
             mode = translationMode(headers),
+        ).forEach { sendToSession(sessionId, it) }
+    }
+
+    /** `@SendToUser(broadcast = false)`와 같이 sessionId로 지정한 연결에만 전달한다. */
+    private fun sendToSession(sessionId: String, response: TranslationResponse) {
+        val accessor = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE)
+        accessor.sessionId = sessionId
+        accessor.setLeaveMutable(true)
+        messagingTemplate.convertAndSendToUser(
+            sessionId,
+            "/queue/translations",
+            response,
+            accessor.messageHeaders,
         )
     }
 

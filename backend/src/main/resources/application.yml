@@ -23,6 +23,12 @@ server:
 translation:
   websocket:
     allowed-origins: ${TRANSLATION_WS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+  storage:
+    # 저장된 번역 입력의 보존 기간(시간)
+    retention-hours: ${TRANSLATION_STORAGE_RETENTION_HOURS:24}
+  mock:
+    # true면 저장·AI 없이 가짜 ACK/PARTIAL/FINAL을 응답한다 (클라이언트 연동용)
+    enabled: ${TRANSLATION_MOCK_ENABLED:true}
 
 logging:
   level:

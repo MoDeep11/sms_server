@@ -1,14 +1,30 @@
 package modeep.backend.shared.translation
 
+import modeep.backend.audio.service.SpeechAudioChunk
+import modeep.backend.audio.service.SpeechAudioService
+import modeep.backend.shared.translation.dto.TranslationError
+import modeep.backend.shared.translation.dto.TranslationMode
+import modeep.backend.shared.translation.dto.TranslationResponse
+import modeep.backend.shared.translation.dto.TranslationStatus
+import modeep.backend.shared.translation.dto.request.AudioChunk
+import modeep.backend.shared.translation.dto.request.AudioInput
+import modeep.backend.shared.translation.dto.request.CommitCommand
+import modeep.backend.shared.translation.dto.request.CommitInput
+import modeep.backend.shared.translation.dto.request.TranslationCommand
+import modeep.backend.shared.translation.dto.request.VideoChunk
+import modeep.backend.shared.translation.dto.request.VideoFrame
+import modeep.backend.shared.translation.dto.request.VideoInput
+import modeep.backend.shared.translation.dto.response.AckData
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.TransactionException
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.io.ByteArrayInputStream
 import java.time.Instant
-import java.util.Base64
-import java.util.UUID
+import java.util.*
 import javax.imageio.ImageIO
 import javax.imageio.stream.MemoryCacheImageInputStream
 
@@ -23,15 +39,20 @@ class TranslationProtocolException(
  * STOMP transport와 실제 번역 도메인 로직을 분리한다.
  *
  * 이 서비스는 STOMP를 알 필요가 없다.
- * 전달받은 JSON을 검증/디코딩하고 이후 저장 또는 AI 처리 로직으로 넘긴다.
+ * 전달받은 JSON을 검증/디코딩하고, 음성 청크는 저장이 커밋된 뒤에만 ACK를 돌려준다.
+ *
+ * [mock]이 등록돼 있으면(`translation.mock.enabled=true`) 검증을 통과한 요청에 저장 없이 가짜 응답을 돌려준다.
  */
 @Service
 class TranslationService(
     private val mapper: ObjectMapper,
+    private val speechAudio: SpeechAudioService,
+    private val mock: MockTranslationResponder? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun receive(json: String, mode: TranslationMode): TranslationResponse? = try {
+    /** 요청 하나에 대한 응답을 보낼 순서대로 돌려준다. 보낼 응답이 없으면 빈 목록이다. */
+    fun receive(json: String, mode: TranslationMode): List<TranslationResponse> = try {
         val command = decode(json, mode)
 
         log.debug(
@@ -39,21 +60,100 @@ class TranslationService(
             command.javaClass.simpleName,
             command.requestId,
         )
-
-        // TODO: command를 저장하고 AI 처리 파이프라인으로 전달한다.
-        // ACK / PARTIAL / FINAL 결과가 생기면 STOMP publisher(SimpMessagingTemplate)를 통해
-        // /user/queue/translations 로 전달하도록 확장할 수 있다.
-        null
+        if (mock != null) {
+            mock.respond(command, mode)
+        } else {
+            listOfNotNull(
+                when (command) {
+                    is AudioChunk -> storeAudio(command)
+                    is CommitCommand -> if (mode == TranslationMode.SPEECH_TO_TEXT) commit(command) else null
+                    // TODO: 수어 프레임 저장(S3 + sign_frame_batch)과 AI 처리 파이프라인 연결
+                    else -> null
+                },
+            )
+        }
     } catch (exception: TranslationProtocolException) {
         log.debug("Rejected translation command: code={}", exception.code)
-        TranslationResponse(
+        listOf(
+            TranslationResponse(
+                type = "ERROR",
+                requestId = exception.requestId,
+                success = false,
+                error = TranslationError(
+                    exception.code,
+                    exception.message,
+                    exception.retryable,
+                ),
+            ),
+        )
+    }
+
+    private fun storeAudio(chunk: AudioChunk): TranslationResponse {
+        val saved = try {
+            speechAudio.save(
+                SpeechAudioChunk(
+                    requestId = chunk.requestId,
+                    sequence = chunk.sequence,
+                    encoding = chunk.input.encoding,
+                    durationMs = chunk.input.durationMs,
+                    sampleRateHz = chunk.input.sampleRateHz,
+                    channels = chunk.input.channels,
+                ),
+                Base64.getDecoder().decode(chunk.input.contentBase64),
+            )
+        } catch (exception: DataAccessException) {
+            return storageUnavailable(chunk.requestId, exception)
+        } catch (exception: TransactionException) {
+            return storageUnavailable(chunk.requestId, exception)
+        }
+        return TranslationResponse(
+            type = "ACK",
+            requestId = chunk.requestId,
+            data = AckData(TranslationStatus.RECEIVING, chunk.sequence, duplicate = !saved),
+        )
+    }
+
+    /** 1..lastSequence가 모두 저장된 경우에만 최종 처리를 시작한다. */
+    private fun commit(command: CommitCommand): TranslationResponse {
+        val missing = try {
+            speechAudio.commit(command.requestId, command.input.lastSequence)
+        } catch (exception: DataAccessException) {
+            return storageUnavailable(command.requestId, exception)
+        } catch (exception: TransactionException) {
+            return storageUnavailable(command.requestId, exception)
+        }
+        if (missing.isNotEmpty()) {
+            return TranslationResponse(
+                type = "ERROR",
+                requestId = command.requestId,
+                success = false,
+                error = TranslationError(
+                    code = "SEQUENCE_GAP",
+                    message = "저장되지 않은 sequence가 있어 최종 처리를 시작할 수 없습니다.",
+                    retryable = true,
+                    details = mapOf("missingSequences" to missing),
+                ),
+            )
+        }
+        // TODO: AI 처리 파이프라인으로 전달하고 PARTIAL / FINAL을 보낸다.
+        return TranslationResponse(
+            type = "ACK",
+            requestId = command.requestId,
+            data = AckData(TranslationStatus.PROCESSING, command.input.lastSequence, duplicate = false),
+        )
+    }
+
+    /** 저장 실패 시 성공 ACK를 보내지 않는다. 클라이언트는 같은 청크를 재전송한다. */
+    private fun storageUnavailable(requestId: UUID, exception: Exception): TranslationResponse {
+        log.warn("Translation input storage failed: requestId={}", requestId, exception)
+        return TranslationResponse(
             type = "ERROR",
-            requestId = exception.requestId,
+            requestId = requestId,
             success = false,
             error = TranslationError(
-                exception.code,
-                exception.message,
-                exception.retryable,
+                code = "STORAGE_UNAVAILABLE",
+                message = "입력을 저장하지 못했습니다. 같은 청크를 다시 전송해 주세요.",
+                retryable = true,
             ),
         )
     }
