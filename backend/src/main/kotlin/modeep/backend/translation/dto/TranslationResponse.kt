@@ -1,4 +1,4 @@
-package modeep.backend.shared.translation.dto
+package modeep.backend.translation.dto
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import java.util.UUID

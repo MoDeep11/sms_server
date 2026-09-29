@@ -1,9 +1,9 @@
-package modeep.backend.shared.translation
+package modeep.backend.translation
 
-import modeep.backend.shared.translation.dto.TranslationError
-import modeep.backend.shared.translation.dto.TranslationMode
-import modeep.backend.shared.translation.dto.TranslationResponse
-import modeep.backend.shared.translation.dto.response.ReadyData
+import modeep.backend.translation.dto.TranslationError
+import modeep.backend.translation.dto.TranslationMode
+import modeep.backend.translation.dto.TranslationResponse
+import modeep.backend.translation.dto.response.ReadyData
 import org.slf4j.LoggerFactory
 import org.springframework.messaging.Message
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler

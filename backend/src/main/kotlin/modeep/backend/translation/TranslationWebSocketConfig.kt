@@ -1,7 +1,7 @@
-package modeep.backend.shared.translation
+package modeep.backend.translation
 
-import modeep.backend.shared.translation.dto.TranslationMode
-import modeep.backend.shared.translation.dto.response.MediaPolicy
+import modeep.backend.translation.dto.TranslationMode
+import modeep.backend.translation.dto.response.MediaPolicy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Qualifier

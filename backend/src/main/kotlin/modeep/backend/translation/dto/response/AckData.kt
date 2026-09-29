@@ -1,6 +1,6 @@
-package modeep.backend.shared.translation.dto.response
+package modeep.backend.translation.dto.response
 
-import modeep.backend.shared.translation.dto.TranslationStatus
+import modeep.backend.translation.dto.TranslationStatus
 
 /**
  * 청크가 DB에 커밋됐다는 응답 (명세 4.5).

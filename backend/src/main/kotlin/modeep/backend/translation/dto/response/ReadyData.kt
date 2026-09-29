@@ -1,6 +1,6 @@
-package modeep.backend.shared.translation.dto.response
+package modeep.backend.translation.dto.response
 
-import modeep.backend.shared.translation.dto.TranslationMode
+import modeep.backend.translation.dto.TranslationMode
 
 /** 연결 성공 직후 서버가 보내는 READY 본문. [connectionId]는 임시 값이며 DB에 저장하지 않는다. */
 data class ReadyData(

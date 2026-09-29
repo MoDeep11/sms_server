@@ -1,4 +1,4 @@
-package modeep.backend.shared.translation.dto
+package modeep.backend.translation.dto
 
 /** 변환 요청의 처리 상태 (명세 4.4). */
 enum class TranslationStatus {

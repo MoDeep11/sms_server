@@ -1,21 +1,19 @@
-package modeep.backend.audio.service
+package modeep.backend.audio
 
 import modeep.backend.audio.entity.SpeechAudioChunkEntity
 import modeep.backend.audio.entity.SpeechTranslationEntity
-import modeep.backend.audio.repository.SpeechRepository
+import modeep.backend.audio.repository.SpeechAudioChunkRepository
 import modeep.backend.audio.repository.SpeechTranslationRepository
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.modulith.NamedInterface
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 import java.util.UUID
 
 @Service
-@NamedInterface("service")
 class SpeechAudioService(
     private val translations: SpeechTranslationRepository,
-    private val chunks: SpeechRepository,
+    private val chunks: SpeechAudioChunkRepository,
     @Value("\${translation.storage.retention-hours:24}")
     private val retentionHours: Long,
 ) {

@@ -1,7 +1,7 @@
-package modeep.backend.shared.translation.dto.response
+package modeep.backend.translation.dto.response
 
-import modeep.backend.shared.translation.dto.TranslationMode
-import modeep.backend.shared.translation.dto.TranslationStatus
+import modeep.backend.translation.dto.TranslationMode
+import modeep.backend.translation.dto.TranslationStatus
 
 /**
  * PARTIAL 본문 (명세 5.4, 6.4).

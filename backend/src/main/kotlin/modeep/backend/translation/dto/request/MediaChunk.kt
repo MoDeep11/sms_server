@@ -1,4 +1,4 @@
-package modeep.backend.shared.translation.dto.request
+package modeep.backend.translation.dto.request
 
 /** 미디어 청크(VIDEO_CHUNK / AUDIO_CHUNK)의 공통 필드. */
 sealed class MediaChunk : TranslationCommand() {

@@ -1,7 +1,7 @@
-package modeep.backend.shared.translation.dto.response
+package modeep.backend.translation.dto.response
 
-import modeep.backend.shared.translation.dto.TranslationMode
-import modeep.backend.shared.translation.dto.TranslationStatus
+import modeep.backend.translation.dto.TranslationMode
+import modeep.backend.translation.dto.TranslationStatus
 
 /** 변환 결과를 담는 PARTIAL / FINAL / FALLBACK 본문의 공통 필드. */
 sealed class TranslationResultData {

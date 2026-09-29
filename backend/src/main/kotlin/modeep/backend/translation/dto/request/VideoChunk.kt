@@ -1,4 +1,4 @@
-package modeep.backend.shared.translation.dto.request
+package modeep.backend.translation.dto.request
 
 import java.time.Instant
 import java.util.UUID

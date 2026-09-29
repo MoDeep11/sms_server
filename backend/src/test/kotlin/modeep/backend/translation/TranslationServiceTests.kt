@@ -1,17 +1,17 @@
-package modeep.backend.shared.translation
+package modeep.backend.translation
 
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import modeep.backend.audio.service.SpeechAudioService
-import modeep.backend.shared.translation.dto.TranslationMode
-import modeep.backend.shared.translation.dto.TranslationStatus
-import modeep.backend.shared.translation.dto.request.AudioChunk
-import modeep.backend.shared.translation.dto.request.CommitCommand
-import modeep.backend.shared.translation.dto.request.VideoChunk
-import modeep.backend.shared.translation.dto.response.AckData
-import modeep.backend.shared.translation.dto.response.FinalData
-import modeep.backend.shared.translation.dto.response.PartialData
+import modeep.backend.audio.SpeechAudioService
+import modeep.backend.translation.dto.TranslationMode
+import modeep.backend.translation.dto.TranslationStatus
+import modeep.backend.translation.dto.request.AudioChunk
+import modeep.backend.translation.dto.request.CommitCommand
+import modeep.backend.translation.dto.request.VideoChunk
+import modeep.backend.translation.dto.response.AckData
+import modeep.backend.translation.dto.response.FinalData
+import modeep.backend.translation.dto.response.PartialData
 import org.junit.jupiter.api.Test
 import org.springframework.dao.QueryTimeoutException
 import tools.jackson.databind.json.JsonMapper

@@ -1,4 +1,4 @@
-package modeep.backend.shared.translation.dto
+package modeep.backend.translation.dto
 
 import modeep.backend.shared.IntergrationRequestEnum
 

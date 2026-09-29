@@ -1,8 +1,8 @@
-package modeep.backend.shared.translation
+package modeep.backend.translation
 
 import io.mockk.every
 import io.mockk.mockk
-import modeep.backend.audio.service.SpeechAudioService
+import modeep.backend.audio.SpeechAudioService
 import org.apache.catalina.startup.Tomcat
 import org.apache.tomcat.websocket.server.WsSci
 import org.junit.jupiter.api.AfterEach
