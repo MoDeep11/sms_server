@@ -18,7 +18,7 @@ import java.time.LocalDateTime
 @Entity
 class SignFrameEntity (
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long? = null,
+    val id: Long,
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "sign_translation_id", nullable = false)
