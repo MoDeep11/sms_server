@@ -40,7 +40,8 @@ internal fun commitJson(lastSequence: Int = 1) = """
 
 class TranslationServiceTests {
     private val speechAudio = mockk<SpeechAudioService>()
-    private val parser = TranslationService(JsonMapper.builder().build(), speechAudio)
+    private val decoder = TranslationCommandDecoder(JsonMapper.builder().build())
+    private val parser = TranslationService(decoder, speechAudio)
     private val requestId = UUID.fromString(REQUEST_ID)
 
     private fun speech(json: String) = parser.receive(json, TranslationMode.SPEECH_TO_TEXT).single()
@@ -90,7 +91,7 @@ class TranslationServiceTests {
 
     @Test
     fun `mock이 켜져 있으면 저장 없이 ACK와 PARTIAL, COMMIT 후 ACK와 FINAL을 보낸다`() {
-        val mocked = TranslationService(JsonMapper.builder().build(), speechAudio, MockTranslationResponder())
+        val mocked = TranslationService(decoder, speechAudio, MockTranslationResponder())
         val mode = TranslationMode.SPEECH_TO_TEXT
 
         val chunk = mocked.receive(audioJson(2), mode)
@@ -114,7 +115,7 @@ class TranslationServiceTests {
 
     @Test
     fun `mock은 순번이 문장 길이를 넘어도 전체 문장까지만 보내고, 수어 COMMIT에는 음성을 붙인다`() {
-        val mocked = TranslationService(JsonMapper.builder().build(), speechAudio, MockTranslationResponder())
+        val mocked = TranslationService(decoder, speechAudio, MockTranslationResponder())
 
         val partial = assertIs<PartialData>(mocked.receive(audioJson(99), TranslationMode.SPEECH_TO_TEXT)[1].data)
         assertEquals("안녕하세요 오늘 날씨가 정말 좋네요", partial.result.partialText)
@@ -126,7 +127,7 @@ class TranslationServiceTests {
 
     @Test
     fun `mock이 켜져 있어도 잘못된 요청은 검증 오류를 보낸다`() {
-        val mocked = TranslationService(JsonMapper.builder().build(), speechAudio, MockTranslationResponder())
+        val mocked = TranslationService(decoder, speechAudio, MockTranslationResponder())
 
         val error = mocked.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH).single()
         assertEquals("MODE_INPUT_MISMATCH", error.error?.code)
@@ -134,11 +135,11 @@ class TranslationServiceTests {
 
     @Test
     fun `audio and commit decode to typed DTOs`() {
-        val audio = assertIs<AudioChunk>(parser.decode(audioJson(), TranslationMode.SPEECH_TO_TEXT))
+        val audio = assertIs<AudioChunk>(decoder.decode(audioJson(), TranslationMode.SPEECH_TO_TEXT))
         assertEquals("ko-KR", audio.input.locale)
         assertEquals(1, audio.sequence)
         assertEquals(REQUEST_ID, audio.requestId.toString())
-        assertIs<CommitCommand>(parser.decode(commitJson(), TranslationMode.SPEECH_TO_TEXT))
+        assertIs<CommitCommand>(decoder.decode(commitJson(), TranslationMode.SPEECH_TO_TEXT))
     }
 
     @Test
@@ -149,12 +150,12 @@ class TranslationServiceTests {
           "timestamp":"2026-09-06T12:00:01Z","input":{"encoding":"JPEG","width":2,
           "height":2,"fps":15,"frames":[{"frameIndex":1,"capturedAt":"2026-09-06T12:00:00Z",
           "contentBase64":"$base64"}]}}"""
-        val command = assertIs<VideoChunk>(parser.decode(video, TranslationMode.SIGN_TO_SPEECH))
+        val command = assertIs<VideoChunk>(decoder.decode(video, TranslationMode.SIGN_TO_SPEECH))
         assertEquals(true, command.input.nonManualFeaturesEnabled)
         assertEquals(1, command.input.frames.size)
         listOf(video.replace(base64, "/9j/2Q=="), video.replace("\"width\":2", "\"width\":3")).forEach { invalid ->
             assertEquals("INVALID_MEDIA", assertFailsWith<TranslationProtocolException> {
-                parser.decode(invalid, TranslationMode.SIGN_TO_SPEECH)
+                decoder.decode(invalid, TranslationMode.SIGN_TO_SPEECH)
             }.code)
         }
     }
@@ -173,7 +174,7 @@ class TranslationServiceTests {
             audioJson().replace("\"channels\":1", "\"channels\":null"),
             commitJson().replace("USER_FINISHED", "UNKNOWN"),
         ).forEach { json ->
-            val error = assertFailsWith<TranslationProtocolException> { parser.decode(json, TranslationMode.SPEECH_TO_TEXT) }
+            val error = assertFailsWith<TranslationProtocolException> { decoder.decode(json, TranslationMode.SPEECH_TO_TEXT) }
             assertEquals("INVALID_MESSAGE", error.code)
         }
     }
@@ -187,7 +188,7 @@ class TranslationServiceTests {
             Triple(audioJson().replace("AAA=", "AA=="), TranslationMode.SPEECH_TO_TEXT, "INVALID_MEDIA"),
         )
         cases.forEach { (json, mode, code) ->
-            val error = assertFailsWith<TranslationProtocolException> { parser.decode(json, mode) }
+            val error = assertFailsWith<TranslationProtocolException> { decoder.decode(json, mode) }
             assertEquals(code, error.code)
             assertEquals(REQUEST_ID, error.requestId.toString())
         }

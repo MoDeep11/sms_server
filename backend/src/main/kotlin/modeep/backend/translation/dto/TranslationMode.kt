@@ -1,6 +1,9 @@
 package modeep.backend.translation.dto
 
-import modeep.backend.shared.IntergrationRequestEnum
+import io.swagger.v3.oas.annotations.media.Schema
 
-/** 연결 모드. SIGN_TO_SPEECH(수어→음성) 또는 SPEECH_TO_TEXT(음성→텍스트). */
-typealias TranslationMode = IntergrationRequestEnum
+@Schema(description = "연결 모드. SPEECH_TO_TEXT: 음성→텍스트, SIGN_TO_SPEECH: 수어→음성")
+enum class TranslationMode {
+    SPEECH_TO_TEXT,
+    SIGN_TO_SPEECH
+}

@@ -1,6 +1,9 @@
 package modeep.backend.translation.dto
 
+import io.swagger.v3.oas.annotations.media.Schema
+
 /** 변환 요청의 처리 상태 (명세 4.4). */
+@Schema(description = "변환 요청의 처리 상태")
 enum class TranslationStatus {
     /** 미디어 청크를 수신·저장하면서 AI 서버가 중간 텍스트를 생성하는 중. */
     RECEIVING,

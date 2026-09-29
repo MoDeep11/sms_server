@@ -55,7 +55,7 @@ class TranslationWebSocketIntegrationTests {
     // application.register()로 직접 등록하므로 @Bean·@Import·@EnableWebMvc는 그대로 처리된다.
     @EnableWebMvc
     @Import(TranslationWebSocketConfig::class, TranslationStompController::class,
-        TranslationService::class, MockTranslationResponder::class)
+        TranslationService::class, TranslationCommandDecoder::class, MockTranslationResponder::class)
     class TestConfig {
         @Bean fun objectMapper(): ObjectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
         @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns true }
