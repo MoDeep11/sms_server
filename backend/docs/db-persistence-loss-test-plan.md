@@ -136,15 +136,16 @@ Redis나 비동기 일괄 저장을 도입한다면 별도 전략 C로 측정한
 
 비용을 아직 화폐로 환산할 수 없다면, “복구 불가 요청 1건을 막기 위해 추가되는 DB 저장량, I/O, p95 지연”을 결과로 제시해 제품 책임자가 임계값을 결정하도록 한다.
 
-## 자동화 테스트 이름 예시
+## 자동화 테스트
 
-```kotlin
-fun `acked chunks survive application restart`()
-fun `no success ack is emitted when database commit fails`()
-fun `retry after lost ack stores one row and reports duplicate`()
-fun `commit is rejected while a sequence gap remains`()
-fun `translation resumes from last stored sequence after reconnect`()
-fun `expired completed requests are deleted but active requests remain`()
+`src/test/kotlin/modeep/backend/audio/DbPersistenceLossTests.kt` 하나로 측정한다. 실제 애플리케이션을 띄우고, 실제 WebSocket으로 보내고, Testcontainers가 띄운 PostgreSQL에 저장한다. Docker가 없으면 skip 된다.
+
+1. 전달 과정 유실: 전송 도중 연결을 갑자기 끊었을 때 보낸 청크 대비 DB 도착 수, ACK 받았는데 없는 청크(0이어야 함)
+2. 서버 재시작: 동시 10명 전송 중 서버를 내렸다 올린 뒤 ACK한 청크가 남았는지, 이어서 COMMIT까지 완료되는지. DB 없이 메모리에만 보관했다면 잃었을 음성 시간과 비교
+3. 비용: 같은 크기 메시지의 저장 없는 응답 대비 DB 저장 후 ACK 지연, 음성 1초당 저장 용량
+
+```powershell
+.\gradlew.bat test --tests "*DbPersistenceLossTests*"
 ```
 
-실제 수치를 얻으려면 DB 저장 서비스, `(request_id, sequence)` 복합 유일 제약, 커밋 이후 ACK, 재연결 조회 API가 먼저 구현되어야 한다. 구현 전에는 TC-02의 A 결과처럼 “현재 프로세스가 죽으면 입력을 복구할 영속 근거가 없다”는 사실만 확정할 수 있고, 운영 유실 확률을 숫자로 단정할 수는 없다.
+결과는 `build/reports/db-persistence-loss.md`에 표로 기록된다.
