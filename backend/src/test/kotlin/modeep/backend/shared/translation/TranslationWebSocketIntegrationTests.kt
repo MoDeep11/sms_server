@@ -1,13 +1,17 @@
 package modeep.backend.shared.translation
 
+import io.mockk.every
+import io.mockk.mockk
+import modeep.backend.audio.service.SpeechAudioService
 import org.apache.catalina.startup.Tomcat
 import org.apache.tomcat.websocket.server.WsSci
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext
 import org.springframework.web.servlet.DispatcherServlet
@@ -36,6 +40,10 @@ import kotlin.test.assertNotNull
 
 /** Runs real HTTP Upgrade and WebSocket frames against embedded Tomcat without external services. */
 class TranslationWebSocketIntegrationTests {
+    private companion object {
+        const val MOCK_PROPERTY = "translation.mock.enabled"
+    }
+
     @TempDir lateinit var directory: Path
     private lateinit var tomcat: Tomcat
     private lateinit var client: HttpClient
@@ -43,16 +51,20 @@ class TranslationWebSocketIntegrationTests {
     private val mapper = JsonMapper.builder().build()
     private lateinit var endpoint: String
 
-    @Configuration(proxyBeanMethods = false)
+    // @Configuration을 붙이지 않는다: 애플리케이션 전체를 띄우는 테스트의 컴포넌트 스캔에 잡히지 않게 하려는 것.
+    // application.register()로 직접 등록하므로 @Bean·@Import·@EnableWebMvc는 그대로 처리된다.
     @EnableWebMvc
     @Import(TranslationWebSocketConfig::class, TranslationStompController::class,
-        TranslationService::class)
+        TranslationService::class, MockTranslationResponder::class)
     class TestConfig {
         @Bean fun objectMapper(): ObjectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+        @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns true }
     }
 
+    // MockTranslationResponder는 translation.mock.enabled일 때만 등록된다. "mock" 태그 테스트에서만 켠다.
     @BeforeEach
-    fun start() {
+    fun start(info: TestInfo) {
+        if ("mock" in info.tags) System.setProperty(MOCK_PROPERTY, "true")
         tomcat = Tomcat()
         tomcat.setBaseDir(directory.toString())
         tomcat.setPort(0)
@@ -70,6 +82,7 @@ class TranslationWebSocketIntegrationTests {
 
     @AfterEach
     fun stop() {
+        System.clearProperty(MOCK_PROPERTY)
         sockets.forEach { it.abort() }
         client.close()
         tomcat.stop()
@@ -186,7 +199,7 @@ class TranslationWebSocketIntegrationTests {
     }
 
     @Test
-    fun `responses stay on the requesting session and valid input has no ACK`() {
+    fun `responses stay on the requesting session and stored input is acknowledged`() {
         val first = Listener()
         val firstSocket = connect(first)
         next(first)
@@ -196,6 +209,9 @@ class TranslationWebSocketIntegrationTests {
         send(firstSocket, audioJson())
         send(secondSocket, audioJson())
         assertEquals("MODE_INPUT_MISMATCH", next(second).path("error").path("code").asString())
+        val ack = next(first)
+        assertEquals("ACK", ack.path("type").asString())
+        assertEquals(1, ack.path("data").path("acknowledgedSequence").intValue())
         send(firstSocket, "{bad")
         assertEquals("INVALID_MESSAGE", next(first).path("error").path("code").asString())
         assertNull(first.messages.poll(200, TimeUnit.MILLISECONDS))
@@ -225,8 +241,30 @@ class TranslationWebSocketIntegrationTests {
         next(listener)
         val json = audioJson().replace("AAA=", java.util.Base64.getEncoder().encodeToString(ByteArray(64 * 1024)))
         frame(json).chunked(16 * 1024).forEach { socket.sendText(it, true).join() }
+        assertEquals("ACK", next(listener).path("type").asString())
         send(socket, "{bad")
         assertEquals("INVALID_MESSAGE", next(listener).path("error").path("code").asString())
+        assertNull(listener.messages.poll(200, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    @Tag("mock")
+    fun `mock mode sends ACK PARTIAL then ACK FINAL in order over actual socket`() {
+        val listener = Listener()
+        val socket = connect(listener)
+        next(listener)
+
+        send(socket, audioJson(2))
+        assertEquals(listOf("ACK", "PARTIAL"), listOf(next(listener), next(listener)).map { it.path("type").asString() })
+
+        send(socket, commitJson(2))
+        val ack = next(listener)
+        val final = next(listener)
+        assertEquals("ACK", ack.path("type").asString())
+        assertEquals("PROCESSING", ack.path("data").path("status").asString())
+        assertEquals("FINAL", final.path("type").asString())
+        assertEquals(REQUEST_ID, final.path("requestId").asString())
+        assertEquals("안녕하세요 오늘 날씨가 정말 좋네요.", final.path("data").path("result").path("text").asString())
         assertNull(listener.messages.poll(200, TimeUnit.MILLISECONDS))
     }
 

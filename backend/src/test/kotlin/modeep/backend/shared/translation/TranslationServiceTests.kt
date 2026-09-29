@@ -1,10 +1,25 @@
 package modeep.backend.shared.translation
 
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import modeep.backend.audio.service.SpeechAudioService
+import modeep.backend.shared.translation.dto.TranslationMode
+import modeep.backend.shared.translation.dto.TranslationStatus
+import modeep.backend.shared.translation.dto.request.AudioChunk
+import modeep.backend.shared.translation.dto.request.CommitCommand
+import modeep.backend.shared.translation.dto.request.VideoChunk
+import modeep.backend.shared.translation.dto.response.AckData
+import modeep.backend.shared.translation.dto.response.FinalData
+import modeep.backend.shared.translation.dto.response.PartialData
 import org.junit.jupiter.api.Test
+import org.springframework.dao.QueryTimeoutException
 import tools.jackson.databind.json.JsonMapper
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -18,20 +33,103 @@ internal fun audioJson(sequence: Int = 1) = """
        "sampleRateHz":16000,"channels":1,"durationMs":1000,"contentBase64":"AAA="}}
 """.trimIndent()
 
-internal fun commitJson() = """
+internal fun commitJson(lastSequence: Int = 1) = """
     {"type":"COMMIT","requestId":"$REQUEST_ID","timestamp":"2026-09-06T12:05:03.200Z",
-     "input":{"lastSequence":1,"reason":"USER_FINISHED"}}
+     "input":{"lastSequence":$lastSequence,"reason":"USER_FINISHED"}}
 """.trimIndent()
 
 class TranslationServiceTests {
-    private val parser = TranslationService(JsonMapper.builder().build())
+    private val speechAudio = mockk<SpeechAudioService>()
+    private val parser = TranslationService(JsonMapper.builder().build(), speechAudio)
+    private val requestId = UUID.fromString(REQUEST_ID)
+
+    private fun speech(json: String) = parser.receive(json, TranslationMode.SPEECH_TO_TEXT).single()
 
     @Test
-    fun `valid input produces no storage acknowledgement and invalid input returns error`() {
-        assertEquals(null, parser.receive(audioJson(), TranslationMode.SPEECH_TO_TEXT))
-        val error = parser.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH)
-        assertEquals("MODE_INPUT_MISMATCH", error?.error?.code)
-        assertEquals(REQUEST_ID, error?.requestId.toString())
+    fun `저장에 성공하면 ACK, 이미 있던 청크면 duplicate ACK를 보낸다`() {
+        every { speechAudio.save(any(), any()) } returnsMany listOf(true, false)
+
+        val first = speech(audioJson(1))
+        val resent = speech(audioJson(1))
+
+        assertEquals("ACK", first.type)
+        assertEquals(AckData(TranslationStatus.RECEIVING, 1, duplicate = false), first.data)
+        assertEquals(AckData(TranslationStatus.RECEIVING, 1, duplicate = true), resent.data)
+    }
+
+    @Test
+    fun `저장에 실패하면 ACK 대신 재시도 가능한 오류를 보낸다`() {
+        every { speechAudio.save(any(), any()) } throws QueryTimeoutException("db timeout")
+
+        val response = speech(audioJson(1))
+
+        assertEquals("STORAGE_UNAVAILABLE", response.error?.code)
+        assertEquals(true, response.error?.retryable)
+    }
+
+    @Test
+    fun `빠진 sequence가 있으면 COMMIT을 거절하고 없으면 처리 상태로 넘어간다`() {
+        every { speechAudio.commit(requestId, 3) } returnsMany listOf(listOf(2), emptyList())
+
+        assertEquals("SEQUENCE_GAP", speech(commitJson(3)).error?.code)
+        assertEquals(AckData(TranslationStatus.PROCESSING, 3, duplicate = false), speech(commitJson(3)).data)
+    }
+
+    @Test
+    fun `수어 모드의 COMMIT은 음성 저장소를 건드리지 않는다`() {
+        assertEquals(emptyList(), parser.receive(commitJson(), TranslationMode.SIGN_TO_SPEECH))
+        verify(exactly = 0) { speechAudio.commit(any(), any()) }
+    }
+
+    @Test
+    fun `invalid input returns error with request id`() {
+        val error = parser.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH).single()
+        assertEquals("MODE_INPUT_MISMATCH", error.error?.code)
+        assertEquals(REQUEST_ID, error.requestId.toString())
+    }
+
+    @Test
+    fun `mock이 켜져 있으면 저장 없이 ACK와 PARTIAL, COMMIT 후 ACK와 FINAL을 보낸다`() {
+        val mocked = TranslationService(JsonMapper.builder().build(), speechAudio, MockTranslationResponder())
+        val mode = TranslationMode.SPEECH_TO_TEXT
+
+        val chunk = mocked.receive(audioJson(2), mode)
+        assertEquals(listOf("ACK", "PARTIAL"), chunk.map { it.type })
+        assertEquals(AckData(TranslationStatus.RECEIVING, 2, duplicate = false), chunk[0].data)
+        val partial = assertIs<PartialData>(chunk[1].data)
+        assertEquals(2, partial.processedSequence)
+        assertEquals("안녕하세요 오늘", partial.result.partialText)
+
+        val commit = mocked.receive(commitJson(2), mode)
+        assertEquals(listOf("ACK", "FINAL"), commit.map { it.type })
+        assertEquals(AckData(TranslationStatus.PROCESSING, 2, duplicate = false), commit[0].data)
+        val final = assertIs<FinalData>(commit[1].data)
+        assertEquals("안녕하세요 오늘 날씨가 정말 좋네요.", final.result.text)
+        assertNull(final.result.speech)
+        assertEquals(setOf(REQUEST_ID), (chunk + commit).map { it.requestId.toString() }.toSet())
+
+        verify(exactly = 0) { speechAudio.save(any(), any()) }
+        verify(exactly = 0) { speechAudio.commit(any(), any()) }
+    }
+
+    @Test
+    fun `mock은 순번이 문장 길이를 넘어도 전체 문장까지만 보내고, 수어 COMMIT에는 음성을 붙인다`() {
+        val mocked = TranslationService(JsonMapper.builder().build(), speechAudio, MockTranslationResponder())
+
+        val partial = assertIs<PartialData>(mocked.receive(audioJson(99), TranslationMode.SPEECH_TO_TEXT)[1].data)
+        assertEquals("안녕하세요 오늘 날씨가 정말 좋네요", partial.result.partialText)
+
+        val final = assertIs<FinalData>(mocked.receive(commitJson(), TranslationMode.SIGN_TO_SPEECH)[1].data)
+        assertEquals("MP3", final.result.speech?.encoding)
+        assertEquals("https://example.com/mock/audio/$REQUEST_ID.mp3", final.result.speech?.audioUrl)
+    }
+
+    @Test
+    fun `mock이 켜져 있어도 잘못된 요청은 검증 오류를 보낸다`() {
+        val mocked = TranslationService(JsonMapper.builder().build(), speechAudio, MockTranslationResponder())
+
+        val error = mocked.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH).single()
+        assertEquals("MODE_INPUT_MISMATCH", error.error?.code)
     }
 
     @Test
