@@ -61,6 +61,7 @@ abstract class RealServerTest(private val reportName: String, title: String) {
         "--spring.data.redis.port=6379",
         "--spring.data.redis.password=",
         "--spring.grpc.server.port=0",
+        "--translation.mock.enabled=false", // 저장 경로를 재는 테스트라 mock 응답을 끈다
     )
 
     protected val ConfigurableApplicationContext.port: Int

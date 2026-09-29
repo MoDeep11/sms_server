@@ -24,9 +24,6 @@ open class SpeechTranslationEntity(
     @Column(nullable = false)
     open var status: String,
 
-    @Column(name = "last_stored_sequence", nullable = false)
-    open var lastStoredSequence: Int,
-
     @Column(name = "result_text", columnDefinition = "text")
     open val resultText: String? = null,
 

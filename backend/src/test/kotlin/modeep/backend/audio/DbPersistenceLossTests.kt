@@ -152,4 +152,27 @@ class DbPersistenceLossTests : RealServerTest("db-persistence-loss", "DB 저장 
         report.appendLine("- 비용: 청크당 약 ${"%.1f".format(extraMs)}ms, 음성 1분당 약 ${"%.1f".format(bytesPerSecond * 60 / 1_048_576.0)} MiB.")
         assertTrue(p(withDb, 95) < 1_000, "DB 저장 후 ACK p95가 1초를 넘음")
     }
+
+    @Test
+    fun `4 누락과 순서 역전 - ACK의 lastStoredSequence는 빠짐없이 저장된 마지막 순번이고 후퇴하지 않는다`() {
+        val server = startServer()
+        val requestId = UUID.randomUUID()
+        val acks = try {
+            val client = Client(server.port)
+            // TC-06: 1, 2, 4, 3, 4 / TC-04: 이미 저장된 1 재전송
+            listOf(1, 2, 4, 3, 4, 1).map { sequence ->
+                client.send(chunk(requestId, sequence))
+                val ack = checkNotNull(client.awaitReply { it.path("type").asString() == "ACK" }) { "ACK 미수신: $sequence" }
+                ack.path("data").let { Triple(it.path("lastStoredSequence").intValue(), it.path("nextExpectedSequence").intValue(), it.path("duplicate").booleanValue()) }
+            }.also { client.cut() }
+        } finally {
+            server.close()
+        }
+
+        assertEquals(
+            listOf(Triple(1, 2, false), Triple(2, 3, false), Triple(2, 3, false), Triple(4, 5, false), Triple(4, 5, true), Triple(4, 5, true)),
+            acks,
+        )
+        assertEquals(listOf(1, 2, 4, 3), storedInOrder(requestId), "중복 청크가 새 행을 만듦")
+    }
 }

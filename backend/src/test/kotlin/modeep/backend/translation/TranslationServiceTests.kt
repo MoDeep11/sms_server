@@ -3,6 +3,7 @@ package modeep.backend.translation
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import modeep.backend.audio.SpeechAudioSaveResult
 import modeep.backend.audio.SpeechAudioService
 import modeep.backend.translation.dto.TranslationMode
 import modeep.backend.translation.dto.TranslationStatus
@@ -48,7 +49,7 @@ class TranslationServiceTests {
 
     @Test
     fun `저장에 성공하면 ACK, 이미 있던 청크면 duplicate ACK를 보낸다`() {
-        every { speechAudio.save(any(), any()) } returnsMany listOf(true, false)
+        every { speechAudio.save(any(), any()) } returnsMany listOf(SpeechAudioSaveResult(false, 1), SpeechAudioSaveResult(true, 1))
 
         val first = speech(audioJson(1))
         val resent = speech(audioJson(1))
@@ -56,6 +57,17 @@ class TranslationServiceTests {
         assertEquals("ACK", first.type)
         assertEquals(AckData(TranslationStatus.RECEIVING, 1, duplicate = false), first.data)
         assertEquals(AckData(TranslationStatus.RECEIVING, 1, duplicate = true), resent.data)
+    }
+
+    @Test
+    fun `ACK의 lastStoredSequence는 받은 순번이 아니라 빠짐없이 저장된 마지막 순번이다`() {
+        every { speechAudio.save(any(), any()) } returns SpeechAudioSaveResult(false, 1)
+
+        val ack = assertIs<AckData>(speech(audioJson(3)).data)
+
+        assertEquals(3, ack.acknowledgedSequence)
+        assertEquals(1, ack.lastStoredSequence)
+        assertEquals(2, ack.nextExpectedSequence)
     }
 
     @Test

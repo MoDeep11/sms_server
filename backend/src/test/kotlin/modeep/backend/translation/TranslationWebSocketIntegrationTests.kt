@@ -2,6 +2,7 @@ package modeep.backend.translation
 
 import io.mockk.every
 import io.mockk.mockk
+import modeep.backend.audio.SpeechAudioSaveResult
 import modeep.backend.audio.SpeechAudioService
 import org.apache.catalina.startup.Tomcat
 import org.apache.tomcat.websocket.server.WsSci
@@ -58,7 +59,7 @@ class TranslationWebSocketIntegrationTests {
         TranslationService::class, TranslationCommandDecoder::class, MockTranslationResponder::class)
     class TestConfig {
         @Bean fun objectMapper(): ObjectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
-        @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns true }
+        @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns SpeechAudioSaveResult(false, 1) }
     }
 
     // MockTranslationResponder는 translation.mock.enabled일 때만 등록된다. "mock" 태그 테스트에서만 켠다.

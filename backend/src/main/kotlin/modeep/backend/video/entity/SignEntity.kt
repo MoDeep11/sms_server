@@ -28,9 +28,6 @@ class SignEntity (
     @Column(nullable = true)
     val resultText : String?,
 
-    @Column(nullable = false)
-    val lastStoredSequence: Int,
-
     @Column(nullable = true, length = 500)
     val resultAudioObjectKey: String? = null,
 

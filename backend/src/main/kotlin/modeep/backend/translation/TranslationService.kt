@@ -89,7 +89,12 @@ class TranslationService(
         return TranslationResponse(
             type = "ACK",
             requestId = chunk.requestId,
-            data = AckData(TranslationStatus.RECEIVING, chunk.sequence, duplicate = !saved),
+            data = AckData(
+                TranslationStatus.RECEIVING,
+                chunk.sequence,
+                lastStoredSequence = saved.lastStoredSequence,
+                duplicate = saved.duplicate,
+            ),
         )
     }
 
