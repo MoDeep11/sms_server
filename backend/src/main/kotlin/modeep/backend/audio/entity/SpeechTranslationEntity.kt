@@ -17,15 +17,15 @@ open class SpeechTranslationEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     open val id: Long? = null,
 
-    @Column(name = "request_id", nullable = false)
+    @Column(name = "request_id", nullable = false, unique = true)
     open val requestId: UUID,
 
     // TODO: translation_status의 값이 정의되면 공통 enum으로 교체한다.
     @Column(nullable = false)
-    open val status: String,
+    open var status: String,
 
     @Column(name = "last_stored_sequence", nullable = false)
-    open val lastStoredSequence: Int,
+    open var lastStoredSequence: Int,
 
     @Column(name = "result_text", columnDefinition = "text")
     open val resultText: String? = null,
