@@ -47,6 +47,13 @@ ai/.ruff_cache/
 ai/.mypy_cache/
 ai/.coverage
 ai/htmlcov/
+ai/data/
+!ai/data/
+ai/data/*
+!ai/data/manifest.example.csv
+ai/artifacts/
+*.onnx
+*.pt
 
 # Python build
 ai/build/
