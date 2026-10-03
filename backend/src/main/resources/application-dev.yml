@@ -28,3 +28,7 @@ spring:
           target: ${AI_GRPC_TARGET:static://localhost:50051}
           ssl:
             enabled: ${AI_GRPC_SSL_ENABLED:false}
+
+translation:
+  mock:
+    enabled: true
