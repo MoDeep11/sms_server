@@ -49,8 +49,6 @@ class TranslationWebSocketConfig(
      *
      * ws://localhost:8080/ws/v1/translations
      *      ?mode=SIGN_TO_SPEECH
-     *      &clientType=WEB
-     *      &clientVersion=1.0.0
      */
 
     // 엔드포인트 설정
@@ -239,23 +237,7 @@ class TranslationWebSocketConfig(
                     requiredSingle("mode"),
                 )
 
-            val clientType =
-                requiredSingle("clientType")
-
-            val clientVersion =
-                requiredSingle("clientVersion")
-
-            require(clientType in ALLOWED_CLIENT_TYPES)
-
-            require(clientVersion.length <= 64)
-
-            require(
-                clientVersion.matches(SEMVER_REGEX),
-            )
-
             attributes[ATTR_TRANSLATION_MODE] = mode
-            attributes[ATTR_CLIENT_TYPE] = clientType
-            attributes[ATTR_CLIENT_VERSION] = clientVersion
 
             true
         } catch (exception: IllegalArgumentException) {
@@ -300,18 +282,6 @@ class TranslationWebSocketConfig(
         const val ATTR_TRANSLATION_MODE =
             "translation.mode"
 
-        const val ATTR_CLIENT_TYPE =
-            "translation.clientType"
-
-        const val ATTR_CLIENT_VERSION =
-            "translation.clientVersion"
-
-        private val ALLOWED_CLIENT_TYPES =
-            setOf(
-                "WEB",
-                "APP",
-            )
-
         private val ALLOWED_SEND_DESTINATIONS =
             setOf(
                 "/app/translations",
@@ -320,13 +290,6 @@ class TranslationWebSocketConfig(
 
         private const val USER_TRANSLATION_QUEUE =
             "/user/queue/translations"
-
-        private val SEMVER_REGEX =
-            Regex(
-                "[0-9]+\\.[0-9]+\\.[0-9]+" +
-                        "(?:-[A-Za-z0-9.-]+)?" +
-                        "(?:\\+[A-Za-z0-9.-]+)?",
-            )
     }
 }
 

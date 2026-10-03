@@ -33,7 +33,6 @@ class TranslationStompController(
             data = ReadyData(
                 connectionId = sessionId(headers),
                 mode = translationMode(headers),
-                clientType = clientType(headers),
             ),
         )
     }
@@ -125,7 +124,4 @@ class TranslationStompController(
         headers.sessionAttributes?.get("translation.mode") as? TranslationMode
             ?: throw IllegalStateException("translation.mode 세션 정보가 없습니다.")
 
-    private fun clientType(headers: SimpMessageHeaderAccessor): String =
-        headers.sessionAttributes?.get("translation.clientType") as? String
-            ?: throw IllegalStateException("translation.clientType 세션 정보가 없습니다.")
 }
