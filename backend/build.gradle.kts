@@ -32,6 +32,7 @@ dependencies {
 
     // spring web
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-websocket")
 
     // validation
     implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -66,6 +67,12 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.springframework.modulith:spring-modulith-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // DB 저장 효과 측정: 테스트가 PostgreSQL 컨테이너를 직접 띄운다 (Docker 필요)
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    // 서비스 단위 테스트용 mock
+    testImplementation("io.mockk:mockk:1.14.5")
 }
 
 dependencyManagement {
