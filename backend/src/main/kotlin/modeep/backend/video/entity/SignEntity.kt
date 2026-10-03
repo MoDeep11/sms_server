@@ -6,41 +6,41 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import lombok.AccessLevel
-import lombok.NoArgsConstructor
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.util.UUID
 
+/** 수어→음성 요청 하나. 프레임 묶음([SignFrameEntity])의 부모다. */
 @Entity
 @Table(name = "sign_translation")
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
-class SignEntity (
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long,
+open class SignEntity(
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    open val id: Long? = null,
 
+    @Column(name = "request_id", nullable = false, unique = true)
+    open val requestId: UUID,
+
+    // TODO: translation_status의 값이 정의되면 공통 enum으로 교체한다.
     @Column(nullable = false)
-    val requestId: UUID,
+    open var status: String,
 
-    @Column(nullable = false)
-    val status: String, // 나중에 enum 객체 정의해서 그거로 바꾸기
+    @Column(name = "result_text", columnDefinition = "text")
+    open val resultText: String? = null,
 
-    @Column(nullable = true)
-    val resultText : String?,
+    @Column(name = "result_audio_object_key", length = 500)
+    open val resultAudioObjectKey: String? = null,
 
-    @Column(nullable = true, length = 500)
-    val resultAudioObjectKey: String? = null,
+    @Column(name = "audio_encoding", length = 30)
+    open val audioEncoding: String? = null,
 
-    @Column(nullable = true, length = 30)
-    val audioEncoding: String? = null,
+    @Column(precision = 5, scale = 4)
+    open val confidence: BigDecimal? = null,
 
-    @Column(nullable = true, precision = 5, scale = 4)
-    val confidence: BigDecimal? = null,
+    @Column(name = "created_at", nullable = false)
+    open val createdAt: LocalDateTime = LocalDateTime.now(),
 
-    @Column(nullable = false)
-    val createdAt: LocalDateTime = LocalDateTime.now(),
-
-    @Column(nullable = false)
-    val expiresAt: LocalDateTime,
-
-    )
+    // 데이터 자동삭제처리를 위함
+    @Column(name = "expires_at", nullable = false)
+    open val expiresAt: LocalDateTime,
+)
