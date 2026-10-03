@@ -1,7 +1,7 @@
 package modeep.backend.translation.dto.response
 
 import io.swagger.v3.oas.annotations.media.Schema
-import modeep.backend.translation.dto.TranslationStatus
+import modeep.backend.translation.TranslationStatus
 
 /**
  * 청크가 DB에 커밋됐다는 응답 (명세 4.5).

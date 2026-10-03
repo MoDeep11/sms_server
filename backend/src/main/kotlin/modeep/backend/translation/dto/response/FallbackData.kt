@@ -1,8 +1,8 @@
 package modeep.backend.translation.dto.response
 
 import io.swagger.v3.oas.annotations.media.Schema
+import modeep.backend.translation.TranslationStatus
 import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationStatus
 
 /** FALLBACK 본문 (명세 7). */
 @Schema(description = "FALLBACK의 data. 최종 신뢰도가 기준 미만일 때 FINAL 대신 온다. 서버 오류가 아니다")

@@ -1,8 +1,8 @@
 package modeep.backend.translation.dto.response
 
 import io.swagger.v3.oas.annotations.media.Schema
+import modeep.backend.translation.TranslationStatus
 import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationStatus
 
 /**
  * PARTIAL 본문 (명세 5.4, 6.4).

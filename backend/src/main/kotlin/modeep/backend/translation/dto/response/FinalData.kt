@@ -2,8 +2,8 @@ package modeep.backend.translation.dto.response
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
+import modeep.backend.translation.TranslationStatus
 import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationStatus
 
 /** FINAL 본문 (명세 5.6, 6.6). */
 @Schema(description = "FINAL의 data. 확정된 최종 결과")
