@@ -8,7 +8,11 @@ import modeep.backend.translation.dto.TranslationResponse
 import modeep.backend.translation.dto.TranslationStatus
 import modeep.backend.translation.dto.request.AudioChunk
 import modeep.backend.translation.dto.request.CommitCommand
+import modeep.backend.translation.dto.request.VideoChunk
 import modeep.backend.translation.dto.response.AckData
+import modeep.backend.video.SignFrame
+import modeep.backend.video.SignFrameBatch
+import modeep.backend.video.SignFrameService
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
@@ -19,7 +23,7 @@ import java.util.*
  * STOMP transport와 실제 번역 도메인 로직을 분리한다.
  *
  * 이 서비스는 STOMP를 알 필요가 없다.
- * 전달받은 JSON은 [decoder]로 검증/디코딩하고, 음성 청크는 저장이 커밋된 뒤에만 ACK를 돌려준다.
+ * 전달받은 JSON은 [decoder]로 검증/디코딩하고, 음성·수어 청크는 저장이 커밋된 뒤에만 ACK를 돌려준다.
  *
  * [mock]이 등록돼 있으면(`translation.mock.enabled=true`) 검증을 통과한 요청에 저장 없이 가짜 응답을 돌려준다.
  */
@@ -27,6 +31,7 @@ import java.util.*
 class TranslationService(
     private val decoder: TranslationCommandDecoder,
     private val speechAudio: SpeechAudioService,
+    private val signFrames: SignFrameService,
     private val mock: MockTranslationResponder? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -46,8 +51,9 @@ class TranslationService(
             listOfNotNull(
                 when (command) {
                     is AudioChunk -> storeAudio(command)
-                    is CommitCommand -> if (mode == TranslationMode.SPEECH_TO_TEXT) commit(command) else null
-                    // TODO: 수어 프레임 저장(S3 + sign_frame_batch)과 AI 처리 파이프라인 연결
+                    is VideoChunk -> storeVideo(command)
+                    is CommitCommand -> commit(command, mode)
+                    // TODO: AI 처리 파이프라인 연결
                     else -> null
                 },
             )
@@ -68,40 +74,67 @@ class TranslationService(
         )
     }
 
-    private fun storeAudio(chunk: AudioChunk): TranslationResponse {
-        val saved = try {
-            speechAudio.save(
-                SpeechAudioChunk(
-                    requestId = chunk.requestId,
-                    sequence = chunk.sequence,
-                    encoding = chunk.input.encoding,
-                    durationMs = chunk.input.durationMs,
-                    sampleRateHz = chunk.input.sampleRateHz,
-                    channels = chunk.input.channels,
-                ),
-                Base64.getDecoder().decode(chunk.input.contentBase64),
-            )
+    private fun storeAudio(chunk: AudioChunk): TranslationResponse = store(chunk.requestId, chunk.sequence) {
+        val saved = speechAudio.save(
+            SpeechAudioChunk(
+                requestId = chunk.requestId,
+                sequence = chunk.sequence,
+                encoding = chunk.input.encoding,
+                durationMs = chunk.input.durationMs,
+                sampleRateHz = chunk.input.sampleRateHz,
+                channels = chunk.input.channels,
+            ),
+            Base64.getDecoder().decode(chunk.input.contentBase64),
+        )
+        saved.duplicate to saved.lastStoredSequence
+    }
+
+    /** VIDEO_CHUNK 하나(프레임 묶음)를 한 행으로 저장한 뒤 ACK한다. */
+    private fun storeVideo(chunk: VideoChunk): TranslationResponse = store(chunk.requestId, chunk.sequence) {
+        val saved = signFrames.save(
+            SignFrameBatch(
+                requestId = chunk.requestId,
+                sequence = chunk.sequence,
+                encoding = chunk.input.encoding,
+                width = chunk.input.width,
+                height = chunk.input.height,
+                fps = chunk.input.fps,
+                frames = chunk.input.frames.map {
+                    SignFrame(it.frameIndex, it.capturedAt, Base64.getDecoder().decode(it.contentBase64))
+                },
+            ),
+        )
+        saved.duplicate to saved.lastStoredSequence
+    }
+
+    /** [save]가 커밋까지 끝난 경우에만 ACK를 만든다. save는 (duplicate, lastStoredSequence)를 돌려준다. */
+    private inline fun store(requestId: UUID, sequence: Int, save: () -> Pair<Boolean, Int>): TranslationResponse {
+        val (duplicate, lastStoredSequence) = try {
+            save()
         } catch (exception: DataAccessException) {
-            return storageUnavailable(chunk.requestId, exception)
+            return storageUnavailable(requestId, exception)
         } catch (exception: TransactionException) {
-            return storageUnavailable(chunk.requestId, exception)
+            return storageUnavailable(requestId, exception)
         }
         return TranslationResponse(
             type = "ACK",
-            requestId = chunk.requestId,
+            requestId = requestId,
             data = AckData(
                 TranslationStatus.RECEIVING,
-                chunk.sequence,
-                lastStoredSequence = saved.lastStoredSequence,
-                duplicate = saved.duplicate,
+                sequence,
+                lastStoredSequence = lastStoredSequence,
+                duplicate = duplicate,
             ),
         )
     }
 
     /** 1..lastSequence가 모두 저장된 경우에만 최종 처리를 시작한다. */
-    private fun commit(command: CommitCommand): TranslationResponse {
+    private fun commit(command: CommitCommand, mode: TranslationMode): TranslationResponse {
         val missing = try {
-            speechAudio.commit(command.requestId, command.input.lastSequence)
+            when (mode) {
+                TranslationMode.SPEECH_TO_TEXT -> speechAudio.commit(command.requestId, command.input.lastSequence)
+                TranslationMode.SIGN_TO_SPEECH -> signFrames.commit(command.requestId, command.input.lastSequence)
+            }
         } catch (exception: DataAccessException) {
             return storageUnavailable(command.requestId, exception)
         } catch (exception: TransactionException) {
