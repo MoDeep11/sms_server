@@ -6,15 +6,10 @@ import modeep.backend.translation.dto.TranslationStatus
 import modeep.backend.translation.dto.request.CommitCommand
 import modeep.backend.translation.dto.request.MediaChunk
 import modeep.backend.translation.dto.request.TranslationCommand
-import modeep.backend.translation.dto.response.AckData
-import modeep.backend.translation.dto.response.FinalData
-import modeep.backend.translation.dto.response.FinalResult
-import modeep.backend.translation.dto.response.PartialData
-import modeep.backend.translation.dto.response.PartialResult
-import modeep.backend.translation.dto.response.SpeechResult
+import modeep.backend.translation.dto.response.*
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import java.util.UUID
+import java.util.*
 
 /**
  * 클라이언트 연동용 가짜 응답 생성기. `translation.mock.enabled=true`일 때만 등록된다.
@@ -102,6 +97,6 @@ class MockTranslationResponder {
         const val FINAL_CONFIDENCE = 0.95
 
         val SPEECH_WORDS = listOf("안녕하세요", "오늘", "날씨가", "정말", "좋네요")
-        val SIGN_WORDS = listOf("저는", "병원에", "가고", "싶습니다")
+        val SIGN_WORDS = listOf("저는", "내일", "병원에", "가고", "싶습니다")
     }
 }
