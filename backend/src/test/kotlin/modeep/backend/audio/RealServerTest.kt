@@ -4,9 +4,9 @@ import modeep.backend.BackendApplication
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
-import org.testcontainers.postgresql.PostgreSQLContainer
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -14,22 +14,25 @@ import java.net.http.HttpClient
 import java.net.http.WebSocket
 import java.nio.file.Files
 import java.nio.file.Path
-import java.sql.DriverManager
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /**
- * 실제 애플리케이션 + 실제 WebSocket + PostgreSQL(Testcontainers)로 재는 테스트의 공통 부분.
+ * 실제 애플리케이션 + 실제 WebSocket + PostgreSQL로 재는 테스트의 공통 부분.
  * 결과는 build/reports/<reportName>.md 에 표로 남긴다.
+ *
+ * PostgreSQL은 기본으로 Docker(Testcontainers)로 띄운다. TEST_SERVICES=local 이면 로컬 바이너리를 쓴다 ([TestPostgres]).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@ExtendWith(RequiresTestServices::class)
 abstract class RealServerTest(private val reportName: String, title: String) {
-    protected val postgres = PostgreSQLContainer("postgres:15")
+    protected val postgres = TestPostgres.create()
     protected val http: HttpClient = HttpClient.newHttpClient()
     protected val report = StringBuilder("# $title\n\n")
     protected val random = Random(20260927)
@@ -47,22 +50,31 @@ abstract class RealServerTest(private val reportName: String, title: String) {
         Files.writeString(Path.of("build/reports/$reportName.md"), report)
         println(report)
         http.close()
-        postgres.stop()
+        postgres.close()
     }
 
-    protected fun startServer(): ConfigurableApplicationContext = SpringApplicationBuilder(BackendApplication::class.java).run(
-        "--server.port=0",
+    /** 테스트 서버 공통 설정. 저장 경로를 재는 테스트라 mock 응답을 끈다. */
+    protected fun serverArgs(redisPort: Int = 6379) = listOf(
         "--spring.datasource.url=${postgres.jdbcUrl}",
         "--spring.datasource.username=${postgres.username}",
         "--spring.datasource.password=${postgres.password}",
         "--spring.jpa.hibernate.ddl-auto=update",
         "--spring.jpa.show-sql=false",
-        "--spring.data.redis.host=localhost",
-        "--spring.data.redis.port=6379",
+        "--spring.data.redis.host=127.0.0.1",
+        "--spring.data.redis.port=$redisPort",
         "--spring.data.redis.password=",
         "--spring.grpc.server.port=0",
-        "--translation.mock.enabled=false", // 저장 경로를 재는 테스트라 mock 응답을 끈다
+        "--translation.mock.enabled=false",
     )
+
+    protected fun startServer(): ConfigurableApplicationContext =
+        SpringApplicationBuilder(BackendApplication::class.java).run(*(listOf("--server.port=0") + serverArgs()).toTypedArray())
+
+    /** 별도 JVM으로 띄운 서버. kill()로 SIGKILL 할 수 있다. 로그는 build/test-app-logs/ 에 남는다. */
+    protected fun startServerProcess(name: String, extraArgs: List<String> = emptyList(), redisPort: Int = 6379): AppProcess {
+        Files.createDirectories(Path.of("build/test-app-logs"))
+        return AppProcess(serverArgs(redisPort) + "--logging.level.root=WARN" + extraArgs, Path.of("build/test-app-logs/$name.log")).start()
+    }
 
     protected val ConfigurableApplicationContext.port: Int
         get() = requireNotNull(environment.getProperty("local.server.port")).toInt()
@@ -84,10 +96,11 @@ abstract class RealServerTest(private val reportName: String, title: String) {
 
     protected fun storedSequences(requestId: UUID): Set<Int> = storedInOrder(requestId).toSet()
 
-    protected fun tableBytes(): Long = query("select pg_total_relation_size('speech_audio_chunk')::int").single().toLong()
+    protected fun tableBytes(table: String = "speech_audio_chunk"): Long =
+        query("select coalesce(pg_total_relation_size(to_regclass('$table')), 0)::int").single().toLong()
 
-    private fun query(sql: String): List<Int> =
-        DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { connection ->
+    protected fun query(sql: String): List<Int> =
+        postgres.connect().use { connection ->
             connection.createStatement().executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getInt(1)) } }
         }
 
@@ -95,13 +108,19 @@ abstract class RealServerTest(private val reportName: String, title: String) {
 
     protected fun percent(part: Int, whole: Int) = if (whole == 0) "-" else "%.1f%%".format(part * 100.0 / whole)
 
-    /** SPEECH_TO_TEXT 모드 STOMP 클라이언트 (JDK WebSocket). */
-    protected inner class Client(port: Int) {
+    /** STOMP 클라이언트 (JDK WebSocket). 기본은 SPEECH_TO_TEXT 모드. */
+    protected inner class Client(port: Int, mode: String = "SPEECH_TO_TEXT") {
         private val replies = LinkedBlockingQueue<JsonNode>()
         private val socket: WebSocket
 
         /** ACK가 도착한 시각(ms). */
         val ackArrivals = CopyOnWriteArrayList<Long>()
+
+        /** RECEIVING ACK의 sequence → 처음 도착한 시각(ms). */
+        val ackArrivalBySequence = ConcurrentHashMap<Int, Long>()
+
+        /** 지금까지 소켓에 쓴 바이트 수 (STOMP 프레임 기준). */
+        @Volatile var bytesSent = 0L
 
         /** 연결이 끊긴 것을 클라이언트가 알아챈 시각과 방식. 모르면 null. */
         @Volatile var closedAt: Long? = null
@@ -109,7 +128,7 @@ abstract class RealServerTest(private val reportName: String, title: String) {
 
         init {
             socket = http.newWebSocketBuilder().subprotocols("v12.stomp")
-                .buildAsync(URI.create("ws://localhost:$port/ws/v1/translations?mode=SPEECH_TO_TEXT&clientType=WEB&clientVersion=1.0.0"), Listener())
+                .buildAsync(URI.create("ws://localhost:$port/ws/v1/translations?mode=$mode"), Listener())
                 .get(5, TimeUnit.SECONDS)
             socket.sendText("CONNECT\naccept-version:1.2\nhost:localhost\n\n\u0000", true).get(5, TimeUnit.SECONDS)
             socket.sendText("SUBSCRIBE\nid:0\ndestination:/user/queue/translations\n\n\u0000", true).get(5, TimeUnit.SECONDS)
@@ -121,6 +140,7 @@ abstract class RealServerTest(private val reportName: String, title: String) {
         fun send(json: String, destination: String = "/app/translations", timeoutSeconds: Long = 5) {
             val frame = "SEND\ndestination:$destination\ncontent-type:application/json\ncontent-length:${json.length}\n\n$json\u0000"
             frame.chunked(16 * 1024).forEach { socket.sendText(it, true).get(timeoutSeconds, TimeUnit.SECONDS) } // 큰 프레임은 16KB씩
+            bytesSent += frame.length
         }
 
         fun trySend(json: String, timeoutSeconds: Long = 5) = runCatching { send(json, timeoutSeconds = timeoutSeconds) }.isSuccess
@@ -160,7 +180,13 @@ abstract class RealServerTest(private val reportName: String, title: String) {
                     buffer.delete(0, end + 1)
                     if (frame.startsWith("MESSAGE")) {
                         val body = mapper.readTree(frame.substringAfter("\n\n"))
-                        if (body.path("type").asString() == "ACK") ackArrivals += System.currentTimeMillis()
+                        if (body.path("type").asString() == "ACK") {
+                            val now = System.currentTimeMillis()
+                            ackArrivals += now
+                            if (body.path("data").path("status").asString() == "RECEIVING") {
+                                ackArrivalBySequence.putIfAbsent(body.path("data").path("acknowledgedSequence").intValue(), now)
+                            }
+                        }
                         replies.add(body)
                     }
                     end = buffer.indexOf("\u0000")

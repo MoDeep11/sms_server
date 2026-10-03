@@ -4,7 +4,6 @@ import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.TestMethodOrder
-import org.testcontainers.junit.jupiter.Testcontainers
 import java.util.UUID
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
@@ -16,9 +15,8 @@ import kotlin.test.assertTrue
  *  2) 서버가 재시작되면 DB가 얼마나 지켜주나 (= 이익)
  *  3) 그 대가로 지연과 용량이 얼마나 드나 (= 비용)
  *
- * Docker가 없으면 skip. 결과: build/reports/db-persistence-loss.md
+ * Docker가 없으면 skip (TEST_SERVICES=local 이면 로컬 바이너리로 실행). 결과: build/reports/db-persistence-loss.md
  */
-@Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.MethodName::class)
 class DbPersistenceLossTests : RealServerTest("db-persistence-loss", "DB 저장 효과 측정") {
@@ -36,6 +34,8 @@ class DbPersistenceLossTests : RealServerTest("db-persistence-loss", "DB 저장 
                 val cutAt = random.nextInt(1, chunksPerRequest + 1) // 이 청크까지 보내고 연결을 끊는다
                 val client = Client(server.port)
                 for (sequence in 1..cutAt) client.send(chunk(requestId, sequence))
+                // 바로 끊으면 ACK가 하나도 도착하지 않아 검증이 무의미해진다. 0~150ms 뒤 끊어 일부만 ACK된 상태를 만든다.
+                Thread.sleep(random.nextLong(0, 150))
                 val ackedSequences = client.ackedSoFar()
                 client.cut()
 

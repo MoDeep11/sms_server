@@ -4,6 +4,8 @@ import io.mockk.every
 import io.mockk.mockk
 import modeep.backend.audio.SpeechAudioSaveResult
 import modeep.backend.audio.SpeechAudioService
+import modeep.backend.video.SignFrameSaveResult
+import modeep.backend.video.SignFrameService
 import org.apache.catalina.startup.Tomcat
 import org.apache.tomcat.websocket.server.WsSci
 import org.junit.jupiter.api.AfterEach
@@ -60,6 +62,7 @@ class TranslationWebSocketIntegrationTests {
     class TestConfig {
         @Bean fun objectMapper(): ObjectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
         @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns SpeechAudioSaveResult(false, 1) }
+        @Bean fun signFrameService(): SignFrameService = mockk { every { save(any()) } returns SignFrameSaveResult(false, 1) }
     }
 
     // MockTranslationResponder는 translation.mock.enabled일 때만 등록된다. "mock" 태그 테스트에서만 켠다.
@@ -125,7 +128,7 @@ class TranslationWebSocketIntegrationTests {
         }
     }
 
-    private fun connect(listener: Listener, query: String = "mode=SPEECH_TO_TEXT&clientType=WEB&clientVersion=1.0.0"): WebSocket =
+    private fun connect(listener: Listener, query: String = "mode=SPEECH_TO_TEXT"): WebSocket =
         client.newWebSocketBuilder().subprotocols("v12.stomp").buildAsync(URI.create("$endpoint?$query"), listener)
             .get(5, TimeUnit.SECONDS).also { socket ->
                 sockets.add(socket)
@@ -180,9 +183,9 @@ class TranslationWebSocketIntegrationTests {
 
     @Test
     fun `invalid or duplicate handshake parameters return HTTP 400`() {
-        listOf("mode=UNKNOWN&clientType=WEB&clientVersion=1.0.0",
-            "mode=SPEECH_TO_TEXT&clientType=WEB",
-            "mode=SPEECH_TO_TEXT&mode=SIGN_TO_SPEECH&clientType=WEB&clientVersion=1.0.0").forEach { query ->
+        listOf("mode=UNKNOWN",
+            "locale=ko",
+            "mode=SPEECH_TO_TEXT&mode=SIGN_TO_SPEECH").forEach { query ->
             val error = assertFailsWith<CompletionException> {
                 client.newWebSocketBuilder().buildAsync(URI.create("$endpoint?$query"), Listener()).join()
             }
@@ -194,7 +197,7 @@ class TranslationWebSocketIntegrationTests {
     fun `untrusted browser origin is rejected`() {
         val error = assertFailsWith<CompletionException> {
             client.newWebSocketBuilder().header("Origin", "https://untrusted.example")
-                .buildAsync(URI.create("$endpoint?mode=SPEECH_TO_TEXT&clientType=WEB&clientVersion=1.0.0"), Listener()).join()
+                .buildAsync(URI.create("$endpoint?mode=SPEECH_TO_TEXT"), Listener()).join()
         }
         assertEquals(403, (error.cause as WebSocketHandshakeException).response.statusCode())
     }
@@ -205,7 +208,7 @@ class TranslationWebSocketIntegrationTests {
         val firstSocket = connect(first)
         next(first)
         val second = Listener()
-        val secondSocket = connect(second, "mode=SIGN_TO_SPEECH&clientType=APP&clientVersion=1.0.0")
+        val secondSocket = connect(second, "mode=SIGN_TO_SPEECH")
         next(second)
         send(firstSocket, audioJson())
         send(secondSocket, audioJson())

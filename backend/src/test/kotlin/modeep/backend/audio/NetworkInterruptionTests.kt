@@ -4,7 +4,6 @@ import org.junit.jupiter.api.MethodOrderer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.TestMethodOrder
-import org.testcontainers.junit.jupiter.Testcontainers
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
@@ -23,9 +22,8 @@ import kotlin.test.assertTrue
  *  - cut:   연결이 죽음. 양쪽에 RST (다른 IP로 다시 붙었거나 공유기가 연결을 잊은 경우)
  * 서버에 도착한 순서는 DB의 INSERT 순서(id)로 확인한다.
  *
- * Docker가 없으면 skip. 결과: build/reports/network-interruption.md
+ * Docker가 없으면 skip (TEST_SERVICES=local 이면 로컬 바이너리로 실행). 결과: build/reports/network-interruption.md
  */
-@Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.MethodName::class)
 class NetworkInterruptionTests : RealServerTest("network-interruption", "와이파이 끊김 시 무엇이 깨지는가") {
