@@ -1,14 +1,10 @@
 package modeep.backend.video.entity
 
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
-import jakarta.persistence.Id
-import jakarta.persistence.Table
+import jakarta.persistence.*
+import modeep.backend.translation.TranslationStatus
 import java.math.BigDecimal
 import java.time.LocalDateTime
-import java.util.UUID
+import java.util.*
 
 /** 수어→음성 요청 하나. 프레임 묶음([SignFrameEntity])의 부모다. */
 @Entity
@@ -23,7 +19,7 @@ open class SignEntity(
 
     // TODO: translation_status의 값이 정의되면 공통 enum으로 교체한다.
     @Column(nullable = false)
-    open var status: String,
+    open var status: TranslationStatus,
 
     @Column(name = "result_text", columnDefinition = "text")
     open val resultText: String? = null,
