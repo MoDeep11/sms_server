@@ -1,44 +1,63 @@
 package modeep.backend.video.entity
 
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.FetchType
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
-import jakarta.persistence.Id
-import jakarta.persistence.JoinColumn
-import jakarta.persistence.ManyToOne
-import jakarta.persistence.Table
-import lombok.AccessLevel
-import lombok.NoArgsConstructor
+import jakarta.persistence.*
+import org.hibernate.annotations.OnDelete
+import org.hibernate.annotations.OnDeleteAction
 import java.time.LocalDateTime
 
-@Table(name = "sign_frame_batch")
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+/**
+ * VIDEO_CHUNK 하나(프레임 묶음)를 한 행으로 저장한다.
+ *
+ * S3를 붙이기 전까지는 JPEG 프레임들을 [frameData]에 묶어 넣는다 (형식은 [modeep.backend.video.SignFramePacking]).
+ * 한 요청 안에서 sequence는 한 번만 저장된다: (sign_translation_id, sequence) 복합 유일 제약.
+ */
 @Entity
-class SignFrameEntity (
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long,
+@Table(
+    name = "sign_frame_batch",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_sign_frame_batch_translation_sequence",
+            columnNames = ["sign_translation_id", "sequence"],
+        ),
+    ],
+)
+open class SignFrameEntity(
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    open val id: Long? = null,
 
+    @OnDelete(action = OnDeleteAction.CASCADE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "sign_translation_id", nullable = false, unique = true)
-    val signTranslationId: SignEntity,
-
-    @Column(nullable = false, unique = true)
-    val sequence: Int,
-
-    @Column(length = 500)
-    val s3ObjectKey: String,
+    @JoinColumn(name = "sign_translation_id", nullable = false)
+    open val signTranslation: SignEntity,
 
     @Column(nullable = false)
-    val frameCount: Int,
+    open val sequence: Int,
+
+//    @Column(name = "first_frame_index", nullable = false)
+//    open val firstFrameIndex: Int,
+//
+//    @Column(name = "last_frame_index", nullable = false)
+//    open val lastFrameIndex: Int,
+
+//    @Column(name = "frame_count", nullable = false)
+//    open val frameCount: Int,
 
     @Column(nullable = false, length = 20)
-    val encoding: String,
-
-    @Column(nullable = true, length = 64, columnDefinition = "char(64)")
-    val checksumSha256: String? = null,
+    open val encoding: String,
 
     @Column(nullable = false)
-    val receivedAt: LocalDateTime,
-    )
+    open val width: Int,
+
+    @Column(nullable = false)
+    open val height: Int,
+
+//    @Column(nullable = false)
+//    open val fps: Int,
+
+    @Column(name = "frame_data", nullable = false, columnDefinition = "bytea")
+    open val frameData: ByteArray,
+
+    @Column(name = "received_at", nullable = false)
+    open val receivedAt: LocalDateTime = LocalDateTime.now(),
+)
