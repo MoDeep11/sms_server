@@ -5,28 +5,26 @@ import io.mockk.mockk
 import io.mockk.verify
 import modeep.backend.audio.SpeechAudioSaveResult
 import modeep.backend.audio.SpeechAudioService
-import modeep.backend.video.SignFrameSaveResult
-import modeep.backend.video.SignFrameService
 import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationStatus
 import modeep.backend.translation.dto.request.AudioChunk
 import modeep.backend.translation.dto.request.CommitCommand
 import modeep.backend.translation.dto.request.VideoChunk
 import modeep.backend.translation.dto.response.AckData
 import modeep.backend.translation.dto.response.FinalData
 import modeep.backend.translation.dto.response.PartialData
+import modeep.backend.video.SignFrameSaveResult
+import modeep.backend.video.SignFrameService
 import org.junit.jupiter.api.Test
 import org.springframework.dao.QueryTimeoutException
 import tools.jackson.databind.json.JsonMapper
-import java.util.UUID
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.util.*
+import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import java.util.Base64
-import javax.imageio.ImageIO
 
 internal const val REQUEST_ID = "550e8400-e29b-41d4-a716-446655440000"
 internal fun audioJson(sequence: Int = 1) = """
@@ -52,7 +50,10 @@ class TranslationServiceTests {
 
     @Test
     fun `저장에 성공하면 ACK, 이미 있던 청크면 duplicate ACK를 보낸다`() {
-        every { speechAudio.save(any(), any()) } returnsMany listOf(SpeechAudioSaveResult(false, 1), SpeechAudioSaveResult(true, 1))
+        every { speechAudio.save(any(), any()) } returnsMany listOf(
+            SpeechAudioSaveResult(false, 1),
+            SpeechAudioSaveResult(true, 1)
+        )
 
         val first = speech(audioJson(1))
         val resent = speech(audioJson(1))
@@ -103,7 +104,10 @@ class TranslationServiceTests {
 
     @Test
     fun `수어 프레임 묶음은 저장에 성공한 뒤 ACK, 실패하면 재시도 가능한 오류를 보낸다`() {
-        every { signFrames.save(any()) } returns SignFrameSaveResult(false, 1) andThenThrows QueryTimeoutException("db timeout")
+        every { signFrames.save(any()) } returns SignFrameSaveResult(
+            false,
+            1
+        ) andThenThrows QueryTimeoutException("db timeout")
 
         val ack = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH).single()
         val failed = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH).single()
@@ -114,7 +118,8 @@ class TranslationServiceTests {
     }
 
     private fun videoJson(): String {
-        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpeg", it) }
+        val jpeg =
+            ByteArrayOutputStream().also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpeg", it) }
         val base64 = Base64.getEncoder().encodeToString(jpeg.toByteArray())
         return """{"type":"VIDEO_CHUNK","requestId":"$REQUEST_ID","sequence":1,
           "timestamp":"2026-09-06T12:00:01Z","input":{"encoding":"JPEG","width":2,
@@ -184,7 +189,8 @@ class TranslationServiceTests {
 
     @Test
     fun `video input decodes with defaults`() {
-        val jpeg = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpeg", it) }
+        val jpeg =
+            ByteArrayOutputStream().also { ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpeg", it) }
         val base64 = Base64.getEncoder().encodeToString(jpeg.toByteArray())
         val video = """{"type":"VIDEO_CHUNK","requestId":"$REQUEST_ID","sequence":1,
           "timestamp":"2026-09-06T12:00:01Z","input":{"encoding":"JPEG","width":2,
@@ -214,7 +220,8 @@ class TranslationServiceTests {
             audioJson().replace("\"channels\":1", "\"channels\":null"),
             commitJson().replace("USER_FINISHED", "UNKNOWN"),
         ).forEach { json ->
-            val error = assertFailsWith<TranslationProtocolException> { decoder.decode(json, TranslationMode.SPEECH_TO_TEXT) }
+            val error =
+                assertFailsWith<TranslationProtocolException> { decoder.decode(json, TranslationMode.SPEECH_TO_TEXT) }
             assertEquals("INVALID_MESSAGE", error.code)
         }
     }
