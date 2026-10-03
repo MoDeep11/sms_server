@@ -5,7 +5,6 @@ import modeep.backend.audio.SpeechAudioService
 import modeep.backend.translation.dto.TranslationError
 import modeep.backend.translation.dto.TranslationMode
 import modeep.backend.translation.dto.TranslationResponse
-import modeep.backend.translation.dto.TranslationStatus
 import modeep.backend.translation.dto.request.AudioChunk
 import modeep.backend.translation.dto.request.CommitCommand
 import modeep.backend.translation.dto.request.VideoChunk

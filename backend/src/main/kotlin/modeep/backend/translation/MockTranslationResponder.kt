@@ -2,7 +2,6 @@ package modeep.backend.translation
 
 import modeep.backend.translation.dto.TranslationMode
 import modeep.backend.translation.dto.TranslationResponse
-import modeep.backend.translation.dto.TranslationStatus
 import modeep.backend.translation.dto.request.CommitCommand
 import modeep.backend.translation.dto.request.MediaChunk
 import modeep.backend.translation.dto.request.TranslationCommand
