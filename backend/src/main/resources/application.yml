@@ -20,13 +20,6 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
-translation:
-  websocket:
-    allowed-origins: ${TRANSLATION_WS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
-  storage:
-    # 저장된 번역 입력의 보존 기간(시간)
-    retention-hours: ${TRANSLATION_STORAGE_RETENTION_HOURS:24}
-
 logging:
   level:
     root: ${LOG_LEVEL:INFO}
