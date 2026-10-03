@@ -10,8 +10,6 @@ data class ReadyData(
     val connectionId: String,
     @Schema(description = "핸드셰이크 query의 mode", example = "SPEECH_TO_TEXT")
     val mode: TranslationMode,
-    @Schema(description = "핸드셰이크 query의 clientType", allowableValues = ["WEB", "APP"], example = "WEB")
-    val clientType: String,
     val mediaPolicy: MediaPolicy = MediaPolicy(),
 )
 
@@ -20,10 +18,11 @@ data class ReadyData(
 data class MediaPolicy(
     @Schema(description = "수어 영상 초당 프레임 수", example = "15")
     val videoFps: Int = 15,
-    @Schema(description = "VIDEO_CHUNK 하나에 담을 프레임 수", example = "15")
-    val videoFramesPerChunk: Int = 15,
-    @Schema(description = "VIDEO_CHUNK 전송 간격(ms)", example = "1000")
-    val videoChunkIntervalMs: Int = 1000,
+    // 3장(0.2초) 묶음: 1장보다 메시지·DB 트랜잭션이 1/3, 15장(1초)보다 프레임→저장 지연이 짧다 (docs/reliability-qna.md Q1)
+    @Schema(description = "VIDEO_CHUNK 하나에 담을 프레임 수", example = "3")
+    val videoFramesPerChunk: Int = 3,
+    @Schema(description = "VIDEO_CHUNK 전송 간격(ms). videoFramesPerChunk / videoFps", example = "200")
+    val videoChunkIntervalMs: Int = 200,
     @Schema(description = "AUDIO_CHUNK 전송 간격(ms)", example = "1000")
     val audioChunkIntervalMs: Int = 1000,
     @Schema(description = "STOMP 프레임 최대 크기(byte, 헤더 포함). 넘으면 STOMP ERROR 후 연결 종료", example = "8388608")

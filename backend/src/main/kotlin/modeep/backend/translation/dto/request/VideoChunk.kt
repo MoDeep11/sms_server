@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.util.*
 
-/** 1초 분량(약 15프레임)의 수어 영상 묶음 (VIDEO_CHUNK). */
+/** 0.2초 분량(15fps 기준 3프레임)의 수어 영상 묶음 (VIDEO_CHUNK). 묶음 크기는 READY의 mediaPolicy를 따른다. */
 data class VideoChunk(
     override val requestId: UUID,
     override val timestamp: Instant,
