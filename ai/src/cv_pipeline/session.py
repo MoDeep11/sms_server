@@ -50,7 +50,9 @@ class ControlledGlossSession:
         if count < self.window_frames or (count - self.window_frames) % self.hop_frames:
             return None
         sequence = preprocess_sequence(
-            np.stack(self._xyz[-self.window_frames :]), np.stack(self._mask[-self.window_frames :])
+            np.stack(self._xyz[-self.window_frames :]),
+            np.stack(self._mask[-self.window_frames :]),
+            target_frames=self.window_frames,
         )
         features = torch.from_numpy(sequence.features).unsqueeze(0).to(self.device)
         mask = torch.from_numpy(sequence.frame_mask).unsqueeze(0).bool().to(self.device)

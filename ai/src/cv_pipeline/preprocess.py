@@ -4,17 +4,19 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .canonical_schema import FEATURE_VERSION, N_LANDMARKS
 
-FEATURE_VERSION = "mp74-v1"
-N_LANDMARKS = 74
-N_COORDS = 3
 
-# MediaPipe landmark indices. Output order is part of FEATURE_VERSION.
+N_COORDS = 2
+MAX_INTERPOLATION_GAP = 3
+
+# Legacy MediaPipe selection retained for canonical_json/video compatibility.
+# The AI Hub training path uses aihub_openpose_adapter and never these indices.
 LEFT_HAND = tuple(range(21))
 RIGHT_HAND = tuple(range(21))
 EYEBROWS = (70, 63, 105, 66, 296, 334, 293, 300)
 LIPS = (61, 146, 91, 181, 17, 405, 321, 375, 291, 308, 324, 78)
-UPPER_POSE = tuple(range(11, 23))  # shoulders through thumb tips
+MEDIAPIPE_BODY = (11, 12, 13, 14, 15, 16, 23, 24, 0, 2, 5)
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,8 @@ class ProcessedSequence:
     features: np.ndarray  # [T, F]
     frame_mask: np.ndarray  # [T]
     landmark_mask: np.ndarray  # [T, 74]
+    original_frame_count: int
+    valid_frame_count: int
 
 
 def assemble_74(
@@ -30,114 +34,166 @@ def assemble_74(
     face: np.ndarray | None,
     pose: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Map one frame of MediaPipe-style arrays to the canonical 74x3 layout."""
-    groups: list[np.ndarray] = []
-    masks: list[np.ndarray] = []
-    for values, indices in (
-        (left_hand, LEFT_HAND),
-        (right_hand, RIGHT_HAND),
-        (face, EYEBROWS + LIPS),
-        (pose, UPPER_POSE),
-    ):
-        count = len(indices)
-        out = np.zeros((count, N_COORDS), dtype=np.float32)
-        valid = np.zeros(count, dtype=np.float32)
-        if values is not None:
-            arr = np.asarray(values, dtype=np.float32)
-            if arr.ndim != 2 or arr.shape[1] < 2:
-                raise ValueError(f"landmarks must be [N,2+] but got {arr.shape}")
-            for dst, src in enumerate(indices):
-                if src < len(arr) and np.isfinite(arr[src, : min(3, arr.shape[1])]).all():
-                    out[dst, : min(3, arr.shape[1])] = arr[src, :3]
-                    valid[dst] = 1.0
-        groups.append(out)
-        masks.append(valid)
-    return np.concatenate(groups), np.concatenate(masks)
+    """Map one MediaPipe-style frame to canonical semantic order."""
+    output = np.zeros((N_LANDMARKS, 2), dtype=np.float32)
+    valid = np.zeros(N_LANDMARKS, dtype=np.float32)
+
+    def copy_group(values: np.ndarray | None, indices: tuple[int, ...], offset: int) -> None:
+        if values is None:
+            return
+        array = np.asarray(values, dtype=np.float32)
+        if array.ndim != 2 or array.shape[1] < 2:
+            raise ValueError(f"landmarks must be [N,2+] but got {array.shape}")
+        for destination, source in enumerate(indices, start=offset):
+            if source < len(array) and np.isfinite(array[source, :2]).all():
+                output[destination] = array[source, :2]
+                valid[destination] = 1.0
+
+    copy_group(left_hand, LEFT_HAND, 0)
+    copy_group(right_hand, RIGHT_HAND, 21)
+    copy_group(face, EYEBROWS + LIPS, 42)
+    copy_group(pose, MEDIAPIPE_BODY, 62)
+    if valid[62] and valid[63]:
+        output[73] = (output[62] + output[63]) / 2.0
+        valid[73] = 1.0
+    return output, valid
 
 
-def _impute(sequence: np.ndarray, valid: np.ndarray) -> np.ndarray:
-    """Forward-fill missing points; leading misses remain zero."""
-    out = sequence.copy()
-    for t in range(1, len(out)):
-        missing = valid[t] == 0
-        out[t, missing] = out[t - 1, missing]
-    return out
+def _interpolate_short_gaps(sequence: np.ndarray, valid: np.ndarray, max_gap: int) -> np.ndarray:
+    """Interpolate short internal gaps while preserving the original mask."""
+    output = sequence.copy()
+    for landmark in range(valid.shape[1]):
+        indices = np.flatnonzero(valid[:, landmark] > 0)
+        for left, right in zip(indices[:-1], indices[1:]):
+            gap = right - left - 1
+            if 0 < gap <= max_gap:
+                weights = np.arange(1, gap + 1, dtype=np.float32) / np.float32(gap + 1)
+                output[left + 1 : right, landmark] = (
+                    (1.0 - weights[:, None]) * output[left, landmark]
+                    + weights[:, None] * output[right, landmark]
+                )
+    return output
 
 
 def _normalize(sequence: np.ndarray, valid: np.ndarray) -> np.ndarray:
-    """Center on shoulders and scale by shoulder width, frame by frame."""
-    out = sequence.copy()
-    pose_offset = 42 + 20
-    left_shoulder = pose_offset
-    right_shoulder = pose_offset + 1
-    last_center = np.zeros(3, dtype=np.float32)
-    last_scale = np.float32(1.0)
-    for t in range(len(out)):
-        if valid[t, left_shoulder] and valid[t, right_shoulder]:
-            ls, rs = out[t, left_shoulder], out[t, right_shoulder]
-            last_center = (ls + rs) / 2.0
-            last_scale = max(float(np.linalg.norm(ls[:2] - rs[:2])), 1e-4)
-        out[t] = (out[t] - last_center) / last_scale
-        out[t, valid[t] == 0] = 0.0
-    return out
+    """Shoulder-center and scale xy, without inventing long missing tracks."""
+    output = sequence.copy()
+    last_center: np.ndarray | None = None
+    last_scale: float | None = None
+    for index in range(len(output)):
+        if valid[index, 62] and valid[index, 63]:
+            left_shoulder, right_shoulder = output[index, 62], output[index, 63]
+            last_center = (left_shoulder + right_shoulder) / 2.0
+            last_scale = max(float(np.linalg.norm(left_shoulder - right_shoulder)), 1e-4)
+        if last_center is not None and last_scale is not None:
+            output[index] = (output[index] - last_center) / last_scale
+        output[index, valid[index] == 0] = 0.0
+    return output
 
 
 def _fit_length(values: np.ndarray, target_frames: int) -> np.ndarray:
+    if target_frames < 1:
+        raise ValueError("target_frames must be positive")
     if len(values) == 0:
         return np.zeros((target_frames, *values.shape[1:]), dtype=values.dtype)
     if len(values) <= target_frames:
         output = np.zeros((target_frames, *values.shape[1:]), dtype=values.dtype)
         output[: len(values)] = values
         return output
-    if len(values) == target_frames:
-        return values
     positions = np.linspace(0, len(values) - 1, target_frames)
     if values.dtype == np.bool_ or np.array_equal(values, values.astype(bool)):
         return values[np.rint(positions).astype(int)]
-    lo = np.floor(positions).astype(int)
-    hi = np.ceil(positions).astype(int)
-    weight = (positions - lo).reshape((-1,) + (1,) * (values.ndim - 1))
-    return ((1 - weight) * values[lo] + weight * values[hi]).astype(values.dtype)
+    lower = np.floor(positions).astype(int)
+    upper = np.ceil(positions).astype(int)
+    weight = (positions - lower).reshape((-1,) + (1,) * (values.ndim - 1))
+    return ((1 - weight) * values[lower] + weight * values[upper]).astype(values.dtype)
 
 
-def _engineered_features(xyz: np.ndarray) -> np.ndarray:
-    """Small set of scale-normalized hand geometry features per frame."""
-    pairs = ((4, 8), (4, 12), (8, 12), (8, 20), (25, 29), (25, 33), (29, 33), (29, 41))
-    distances = [np.linalg.norm(xyz[:, a] - xyz[:, b], axis=1) for a, b in pairs]
-    # Eyebrow height relative to two representative eye-adjacent lip/face anchors.
-    brow_left = xyz[:, 42:46, 1].mean(axis=1)
-    brow_right = xyz[:, 46:50, 1].mean(axis=1)
-    mouth_width = np.linalg.norm(xyz[:, 50] - xyz[:, 58], axis=1)
-    return np.stack([*distances, brow_left, brow_right, mouth_width], axis=1).astype(np.float32)
+def _hand_local_features(xy: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    groups = []
+    for offset in (0, 21):
+        hand = xy[:, offset : offset + 21].copy()
+        hand_mask = mask[:, offset : offset + 21]
+        wrist = hand[:, 0:1]
+        palm_scale = np.linalg.norm(hand[:, 9] - hand[:, 0], axis=1)
+        palm_scale = np.maximum(palm_scale, 1e-4)
+        hand = (hand - wrist) / palm_scale[:, None, None]
+        valid_scale = (hand_mask[:, 0] > 0) & (hand_mask[:, 9] > 0)
+        hand[~valid_scale] = 0.0
+        hand[hand_mask == 0] = 0.0
+        groups.append(hand.reshape(len(xy), -1))
+    return np.concatenate(groups, axis=1).astype(np.float32)
+
+
+def _safe_distance(xy: np.ndarray, mask: np.ndarray, first: int, second: int) -> np.ndarray:
+    distance = np.linalg.norm(xy[:, first] - xy[:, second], axis=1)
+    distance[(mask[:, first] == 0) | (mask[:, second] == 0)] = 0.0
+    return distance
+
+
+def _engineered_features(xy: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    nose = 70
+    mouth_left, mouth_right = 50, 56
+    values = [
+        _safe_distance(xy, mask, 0, nose),
+        _safe_distance(xy, mask, 21, nose),
+        _safe_distance(xy, mask, 0, 21),
+        _safe_distance(xy, mask, 0, mouth_left),
+        _safe_distance(xy, mask, 21, mouth_right),
+        _safe_distance(xy, mask, 4, 8),
+        _safe_distance(xy, mask, 8, 12),
+        _safe_distance(xy, mask, 25, 29),
+        _safe_distance(xy, mask, 29, 33),
+    ]
+    shoulder = xy[:, 63] - xy[:, 62]
+    shoulder_norm = np.maximum(np.linalg.norm(shoulder, axis=1), 1e-4)
+    shoulder_valid = (mask[:, 62] > 0) & (mask[:, 63] > 0)
+    angle_sin = shoulder[:, 1] / shoulder_norm
+    angle_cos = shoulder[:, 0] / shoulder_norm
+    angle_sin[~shoulder_valid] = 0.0
+    angle_cos[~shoulder_valid] = 0.0
+    return np.stack([*values, angle_sin, angle_cos], axis=1).astype(np.float32)
 
 
 def preprocess_sequence(
-    xyz: np.ndarray,
+    coordinates: np.ndarray,
     landmark_mask: np.ndarray,
-    target_frames: int = 15,
+    target_frames: int = 45,
 ) -> ProcessedSequence:
-    """Convert variable-length 74-point coordinates to an LSTM-ready tensor.
-
-    Features are normalized coordinates, first-order velocity, landmark validity,
-    and a compact hand/face geometry vector. The validity mask prevents a real
-    coordinate of zero from being confused with an imputed/missing point.
-    """
-    xyz = np.asarray(xyz, dtype=np.float32)
+    """Create common2d global/local/velocity/mask/geometry features."""
+    values = np.asarray(coordinates, dtype=np.float32)
     mask = np.asarray(landmark_mask, dtype=np.float32)
-    if xyz.ndim != 3 or xyz.shape[1:] != (N_LANDMARKS, N_COORDS):
-        raise ValueError(f"expected [T,74,3], got {xyz.shape}")
-    if mask.shape != xyz.shape[:2]:
-        raise ValueError(f"expected mask {xyz.shape[:2]}, got {mask.shape}")
+    if values.ndim != 3 or values.shape[1] != N_LANDMARKS or values.shape[2] < 2:
+        raise ValueError(f"expected [T,74,2+], got {values.shape}")
+    xy = values[:, :, :2].copy()
+    if mask.shape != xy.shape[:2]:
+        raise ValueError(f"expected mask {xy.shape[:2]}, got {mask.shape}")
+    if not np.isfinite(xy).all() or not np.isfinite(mask).all():
+        raise ValueError("input contains NaN or Inf")
 
-    xyz = _impute(xyz, mask)
-    xyz = _normalize(xyz, mask)
-    xyz = _fit_length(xyz, target_frames)
+    original_frame_count = len(xy)
+    xy = _interpolate_short_gaps(xy, mask, MAX_INTERPOLATION_GAP)
+    xy = _normalize(xy, mask)
+    xy = _fit_length(xy, target_frames)
     mask = _fit_length(mask, target_frames).astype(np.float32)
-    velocity = np.diff(xyz, axis=0, prepend=xyz[:1])
-    geometry = _engineered_features(xyz)
+    velocity = np.diff(xy, axis=0, prepend=xy[:1])
+    hand_local = _hand_local_features(xy, mask)
+    geometry = _engineered_features(xy, mask)
     features = np.concatenate(
-        [xyz.reshape(target_frames, -1), velocity.reshape(target_frames, -1), mask, geometry],
+        [
+            xy.reshape(target_frames, -1),
+            velocity.reshape(target_frames, -1),
+            mask,
+            hand_local,
+            geometry,
+        ],
         axis=1,
     ).astype(np.float32)
     frame_mask = (mask.sum(axis=1) > 0).astype(np.float32)
-    return ProcessedSequence(features, frame_mask, mask)
+    return ProcessedSequence(
+        features=features,
+        frame_mask=frame_mask,
+        landmark_mask=mask,
+        original_frame_count=original_frame_count,
+        valid_frame_count=int(frame_mask.sum()),
+    )

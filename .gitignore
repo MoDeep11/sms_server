@@ -33,6 +33,7 @@ backend/out/
 *.war
 
 # Python / FastAPI
+/.venv/
 ai/.venv/
 ai/venv/
 ai/__pycache__/

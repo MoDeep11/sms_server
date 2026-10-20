@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 
-from .model import GlossLSTM
+from .model import load_model_from_checkpoint
 
 
 def main() -> None:
@@ -14,11 +14,11 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-    model = GlossLSTM(**checkpoint["model_args"])
-    model.load_state_dict(checkpoint["model_state"])
+    model = load_model_from_checkpoint(checkpoint)
     model.eval()
-    dummy = torch.zeros(1, 15, checkpoint["model_args"]["input_size"])
-    mask = torch.ones(1, 15, dtype=torch.bool)
+    target_frames = int(checkpoint["labels"]["target_frames"])
+    dummy = torch.zeros(1, target_frames, checkpoint["model_args"]["input_size"])
+    mask = torch.ones(1, target_frames, dtype=torch.bool)
     torch.onnx.export(
         model,
         (dummy, mask),
