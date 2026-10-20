@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import resource
 import time
@@ -86,6 +87,8 @@ def run_evaluation(data_root: Path, checkpoint_path: Path, split: str, output: P
         "loss": loss_total / len(truth), "samples": len(truth), "expected_calibration_error": ece,
         "model_name": str(checkpoint.get("model_name") or "bilstm"),
         "split_version": data_split,
+        "checkpoint_sha256": hashlib.sha256(checkpoint_path.read_bytes()).hexdigest(),
+        "checkpoint_epoch": int(checkpoint.get("epoch", 0)),
     })
 
     output.mkdir(parents=True, exist_ok=True)
@@ -102,6 +105,28 @@ def run_evaluation(data_root: Path, checkpoint_path: Path, split: str, output: P
     _write_csv(output / "per_signer.csv", _group_rows(merged["signer_ids"], truth, predictions, len(id_to_label), "signer_id"))
     _write_csv(output / "per_angle.csv", _group_rows(merged["angles"], truth, predictions, len(id_to_label), "angle"))
     _write_csv(output / "per_word_id.csv", _group_rows(merged["word_ids"], truth, predictions, len(id_to_label), "word_id"))
+    _write_csv(output / "predictions.csv", [
+        {
+            "sample_id": str(merged["sample_ids"][index]),
+            "signer_id": str(merged["signer_ids"][index]),
+            "word_id": str(merged["word_ids"][index]),
+            "angle": str(merged["angles"][index]),
+            "reference": id_to_label[int(reference)],
+            "prediction": id_to_label[int(prediction)],
+            "confidence": float(confidence[index]),
+            "correct": int(reference == prediction),
+        }
+        for index, (reference, prediction) in enumerate(zip(truth, predictions))
+    ])
+    _write_csv(output / "per_word_id_target_recall.csv", [
+        {
+            "word_id": word_id,
+            "label": id_to_label[int(truth[merged["word_ids"] == word_id][0])],
+            "support": int(np.sum(merged["word_ids"] == word_id)),
+            "target_recall": float(np.mean(predictions[merged["word_ids"] == word_id] == truth[merged["word_ids"] == word_id])),
+        }
+        for word_id in sorted(set(str(word_id) for word_id in merged["word_ids"]))
+    ])
     np.savetxt(output / "confusion_matrix.csv", matrix, fmt="%d", delimiter=",")
     _confusion_image(matrix, output / "confusion_matrix.png")
     (output / "calibration.json").write_text(json.dumps({"ece": ece, "bins": bins}, indent=2), encoding="utf-8")
