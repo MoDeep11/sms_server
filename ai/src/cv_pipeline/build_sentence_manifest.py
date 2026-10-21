@@ -10,7 +10,8 @@ from collections import Counter
 from pathlib import Path
 
 from .canonical_schema import FEATURE_VERSION, SCHEMA_VERSION
-from .sequence import file_sha256, read_gloss_vocabulary
+from .sequence import (SENTENCE_PIPELINE_VERSION, TIME_POLICY, file_sha256,
+                       read_gloss_vocabulary, vocabulary_digest)
 
 SAMPLE_RE = re.compile(r"(SEN\d+)_(REAL\d+)_(?:[DFLRU]_)*([DFLRU])(?:_|\.|$)")
 SPLIT_VERSION = "aihub-sentence-official-test-v1"
@@ -52,15 +53,33 @@ def index_sources(root: Path | None, *, videos: bool = False) -> dict[str, Path]
 
 def build_manifest(metadata_root: Path, vocabulary: Path, output: Path, *,
                    keypoint_root: Path | None = None, video_root: Path | None = None,
-                   korean_references: Path | None = None, angles: tuple[str, ...] = ("F",)) -> dict:
+                   archive_root: Path | None = None, extraction_reports: Path | None = None,
+                   angles: tuple[str, ...] = ("F",), available_only: bool = False) -> dict:
     if output.exists():
         raise FileExistsError(f"refusing to overwrite sentence manifest: {output}")
     gloss_to_id, _ = read_gloss_vocabulary(vocabulary)
+    if not metadata_root.is_dir():
+        raise FileNotFoundError(metadata_root)
     keypoints = index_sources(keypoint_root)
     videos = index_sources(video_root, videos=True)
-    references = json.loads(korean_references.read_text(encoding="utf-8")) if korean_references else {}
-    if not isinstance(references, dict) or any(not isinstance(v, str) or not v.strip() for v in references.values()):
-        raise ValueError("Korean references must map sample ID or SEN ID to nonempty text")
+    archives = {}
+    if archive_root:
+        if not extraction_reports:
+            raise ValueError("--archive-root requires --extraction-reports")
+        for receipt_path in sorted(archive_root.glob("REAL*.verified.json")):
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            signer = receipt["signer"]
+            archive = archive_root / f"{signer}.tar.zst"
+            report = extraction_reports / f"sentence-{signer.lower()}-all-angles-extraction.json"
+            if not receipt.get("verified") or not archive.is_file() or file_sha256(report) != receipt["extraction_report_sha256"]:
+                raise ValueError(f"invalid archive/extraction receipt: {receipt_path}")
+            selection = json.loads(report.read_text(encoding="utf-8"))
+            if not selection.get("extraction_complete"):
+                raise ValueError(f"incomplete extraction report: {report}")
+            for sample in selection["samples"]:
+                if sample in archives:
+                    raise ValueError(f"duplicate archive sample: {sample}")
+                archives[sample] = (archive.resolve(), receipt["archive_sha256"])
     records, rejected, seen = [], [], set()
     for path in sorted(metadata_root.rglob("*_morpheme.json")):
         try:
@@ -90,24 +109,36 @@ def build_manifest(metadata_root: Path, vocabulary: Path, output: Path, *,
                 glosses.append(gloss)
             if not glosses:
                 raise ValueError("empty sentence target")
-            source = keypoints.get(sample_id) or videos.get(sample_id)
+            source = keypoints.get(sample_id) or (archives[sample_id][0] if sample_id in archives else None) or videos.get(sample_id)
             oov = sorted(set(glosses) - set(gloss_to_id))
             records.append({
                 "sample_id": sample_id, "sentence_id": sen, "signer_id": signer,
                 "split": split, "angle": angle, "utterance_group": f"{sen}_{signer}",
                 "features_path": f"features/{sample_id}.npz", "glosses": glosses,
                 "in_vocabulary": not oov, "oov_glosses": oov,
-                "korean_text": references.get(sample_id, references.get(sen)),
                 "source_path": str(source) if source else None,
-                "source_type": "aihub_keypoint_dir" if sample_id in keypoints else "video" if source else None,
+                "source_type": "aihub_keypoint_dir" if sample_id in keypoints else "aihub_tar_zst" if sample_id in archives else "video" if source else None,
+                "source_archive_sha256": archives[sample_id][1] if sample_id in archives and sample_id not in keypoints else None,
                 "morpheme_path": str(path.resolve()), "annotation_sha256": file_sha256(path),
                 "duration_sec": duration, "split_version": SPLIT_VERSION,
                 "schema_version": SCHEMA_VERSION, "feature_version": FEATURE_VERSION,
+                "vocabulary_sha256": vocabulary_digest(gloss_to_id),
+                "pipeline_version": SENTENCE_PIPELINE_VERSION, "time_policy": TIME_POLICY,
             })
-        except (ValueError, KeyError, TypeError) as exc:
+        except (ValueError, KeyError, TypeError, IndexError) as exc:
             rejected.append({"path": str(path), "reason": str(exc)})
     if not records:
         raise ValueError("no valid sentence annotations")
+    groups = {}
+    for record in records:
+        target = groups.setdefault(record["utterance_group"], record["glosses"])
+        if target != record["glosses"]:
+            raise ValueError(f"different gloss targets across camera angles: {record['utterance_group']}")
+    missing_records = [r for r in records if r["source_path"] is None]
+    if available_only:
+        records = [r for r in records if r["source_path"] is not None]
+    if not records:
+        raise ValueError("no source-backed annotations; finish downloads and supply matching source paths")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", encoding="utf-8") as handle:
         for record in records:
@@ -117,8 +148,8 @@ def build_manifest(metadata_root: Path, vocabulary: Path, output: Path, *,
         "vocabulary_file_sha256": file_sha256(vocabulary), "manifest_sha256": file_sha256(output),
         "split_counts": dict(Counter(r["split"] for r in records)),
         "in_vocabulary_counts": dict(Counter(r["split"] for r in records if r["in_vocabulary"])),
-        "missing_sources": sum(r["source_path"] is None for r in records),
-        "missing_korean_references": sum(r["korean_text"] is None for r in records),
+        "missing_sources": len(missing_records), "available_only": available_only,
+        "missing_source_samples": [r["sample_id"] for r in missing_records],
         "rejected_count": len(rejected), "rejected": rejected,
     }
     output.with_suffix(".report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -132,12 +163,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--keypoint-root", type=Path)
     parser.add_argument("--video-root", type=Path)
-    parser.add_argument("--korean-references", type=Path)
+    parser.add_argument("--archive-root", type=Path, help="verified REALxx.tar.zst archive directory")
+    parser.add_argument("--extraction-reports", type=Path, help="directory of sentence-realxx-all-angles-extraction.json")
+    parser.add_argument("--available-only", action="store_true", help="explicitly restrict to source-backed samples; coverage loss is reported")
     parser.add_argument("--angles", nargs="+", choices=tuple("DFLRU"), default=["F"])
     args = parser.parse_args()
     report = build_manifest(args.metadata_root, args.vocabulary, args.output, keypoint_root=args.keypoint_root,
-                            video_root=args.video_root, korean_references=args.korean_references, angles=tuple(args.angles))
-    print(json.dumps({k: v for k, v in report.items() if k != "rejected"}, ensure_ascii=False))
+                            video_root=args.video_root, archive_root=args.archive_root,
+                            extraction_reports=args.extraction_reports, angles=tuple(args.angles), available_only=args.available_only)
+    print(json.dumps({k: v for k, v in report.items() if k not in ("rejected", "missing_source_samples")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -1,81 +1,155 @@
+"""Score frozen sentence BiLSTM predictions as ordered gloss token arrays."""
 from __future__ import annotations
 
 import argparse
 import json
+import resource
+import time
+from collections import Counter, defaultdict
 from pathlib import Path
 
+import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
 from .sequence import (
-    CTCSignRecognizer,
-    SentenceFeatureDataset,
-    collate_sentences,
-    greedy_ctc_decode,
-    sequence_metrics,
-    text_translation_metrics,
+    TASK, SentenceFeatureDataset, collate_sentences, decode_glosses, edit_counts,
+    edit_alignment, feature_receipt, file_sha256, sequence_metrics, verify_sentence_provenance,
 )
+from .sentence_runtime import check_official_signers, load_sentence_checkpoint, resolve_device, write_json
+from .sequence import read_sentence_manifest
+
+
+def score_rows(rows: list[dict]) -> dict:
+    if not rows:
+        return {"sentences": 0, "wer": None, "sentence_exact_match": None}
+    return sequence_metrics([r["reference_glosses"] for r in rows], [r["predicted_glosses"] for r in rows])
+
+
+def breakdown(rows: list[dict], field: str) -> dict:
+    groups = defaultdict(list)
+    for row in rows:
+        groups[str(row[field])].append(row)
+    return {key: score_rows(group) for key, group in sorted(groups.items())}
+
+
+def per_gloss_errors(rows: list[dict]) -> dict:
+    counts = defaultdict(Counter)
+    for row in rows:
+        for operation, reference, prediction in edit_alignment(row["reference_glosses"], row["predicted_glosses"]):
+            if reference is not None:
+                counts[reference]["reference_tokens"] += 1
+                counts[reference][operation] += 1
+            else:
+                counts[prediction]["insertions"] += 1
+    return {gloss: {**dict(value), "recall": value["correct"] / value["reference_tokens"] if value["reference_tokens"] else None}
+            for gloss, value in sorted(counts.items())}
+
+
+def verify_protocol(path: Path, checkpoint: Path, manifest: Path, decoder: str, beam_width: int, scope: str) -> dict:
+    protocol = json.loads(path.read_text(encoding="utf-8"))
+    expected = {"task": TASK, "checkpoint_sha256": file_sha256(checkpoint),
+                "manifest_sha256": file_sha256(manifest), "decoder": decoder,
+                "beam_width": beam_width, "scope": scope}
+    if not protocol.get("frozen") or any(protocol.get(k) != v for k, v in expected.items()):
+        raise ValueError("test checkpoint/manifest/decoder/scope differs from the frozen protocol")
+    return protocol
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate frozen CTC sentence recognition and optional Korean translation")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--split", choices=("val", "test"), required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument(
-        "--korean-predictions", type=Path,
-        help="optional JSON object mapping sample_id to downstream Korean prediction",
-    )
-    arguments = parser.parse_args()
-    checkpoint = torch.load(arguments.checkpoint, map_location="cpu", weights_only=False)
-    if checkpoint.get("task") != "continuous_sign_recognition_ctc":
-        raise ValueError("checkpoint is not a continuous CTC model")
-    gloss_to_id = {str(key): int(value) for key, value in checkpoint["gloss_to_id"].items()}
+    parser.add_argument("--scope", choices=("closed", "full", "both"), default="closed")
+    parser.add_argument("--decoder", choices=("greedy", "beam"), default="greedy")
+    parser.add_argument("--beam-width", type=int, default=10)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--protocol", type=Path, help="required frozen protocol JSON for final test")
+    args = parser.parse_args()
+    if min(args.batch_size, args.beam_width) < 1:
+        parser.error("batch size and beam width must be positive")
+    if args.output.exists() and any(args.output.iterdir()):
+        raise FileExistsError("evaluation output must be a new directory")
+    if args.split == "test":
+        if not args.protocol:
+            parser.error("test requires --protocol; choose decoder/checkpoint on validation first")
+        verify_protocol(args.protocol, args.checkpoint, args.manifest, args.decoder, args.beam_width, args.scope)
+    device = resolve_device(args.device)
+    model, checkpoint = load_sentence_checkpoint(args.checkpoint, device)
+    if args.split == "test" and checkpoint["config"].get("diagnostic_samples"):
+        raise ValueError("diagnostic overfit checkpoints cannot enter final test")
+    verify_sentence_provenance(checkpoint, args.manifest)
+    check_official_signers(read_sentence_manifest(args.manifest))
+    gloss_to_id = checkpoint["gloss_to_id"]
     id_to_gloss = {value: key for key, value in gloss_to_id.items()}
-    dataset = SentenceFeatureDataset(arguments.manifest, arguments.split, gloss_to_id)
-    loader = DataLoader(dataset, batch_size=16, shuffle=False, collate_fn=collate_sentences)
-    model = CTCSignRecognizer(checkpoint["model_name"], checkpoint["model_args"], len(gloss_to_id))
-    model.load_state_dict(checkpoint["model_state"])
-    model.eval()
-    references: list[list[str]] = []
-    hypotheses: list[list[str]] = []
-    rows: list[dict[str, object]] = []
+    dataset = SentenceFeatureDataset(args.manifest, args.split, gloss_to_id,
+                                     allow_oov=args.scope != "closed", require_ctc_alignment=False)
+    if args.split == "val" and not checkpoint["config"].get("diagnostic_samples"):
+        import hashlib
+        fingerprints = sorted((r["sample_id"], feature_receipt(args.manifest, r)["feature_sha256"])
+                              for r in dataset.records if r["in_vocabulary"])
+        digest = hashlib.sha256(json.dumps(fingerprints).encode()).hexdigest()
+        if digest != checkpoint["config"]["feature_sets"]["val"]:
+            raise ValueError("validation features changed since checkpoint selection")
+    # Do not feed references/targets to prediction; only feature and time mask.
+    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False, collate_fn=collate_sentences)
+    latencies, rows, maximum_t = [], [], 0
     with torch.inference_mode():
         for batch in loader:
-            logits = model(batch["features"], batch["frame_mask"])
-            decoded = greedy_ctc_decode(logits, batch["input_lengths"], id_to_gloss)
-            references.extend(batch["glosses"])
-            hypotheses.extend(decoded)
-            rows.extend({
-                "sample_id": sample_id, "reference_glosses": reference,
-                "predicted_glosses": prediction, "korean_reference": korean,
-            } for sample_id, reference, prediction, korean in zip(
-                batch["sample_ids"], batch["glosses"], decoded, batch["korean_texts"]
-            ))
-    metrics: dict[str, object] = {
-        **sequence_metrics(references, hypotheses),
-        "model_name": checkpoint["model_name"], "split": arguments.split,
-        "task": "continuous_sign_recognition_ctc",
+            maximum_t = max(maximum_t, int(batch["input_lengths"].max()))
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+            started = time.perf_counter()
+            logits = model(batch["features"].to(device), batch["frame_mask"].to(device))
+            decoded = decode_glosses(logits, batch["input_lengths"], id_to_gloss, args.decoder, args.beam_width)
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+            latencies.append((time.perf_counter() - started) * 1000)
+            for i, prediction in enumerate(decoded):
+                reference = batch["glosses"][i]
+                rows.append({
+                    "sample_id": batch["sample_ids"][i], "reference_glosses": reference,
+                    "predicted_glosses": prediction, "signer_id": batch["signer_ids"][i],
+                    "angle": batch["angles"][i], "oov_glosses": batch["oov"][i],
+                    "feature_source": batch["feature_sources"][i],
+                    "reference_length": len(reference), "input_frames": int(batch["input_lengths"][i]),
+                    "length_group": "single" if len(reference) == 1 else "multi",
+                    **edit_counts(reference, prediction),
+                })
+    closed = [r for r in rows if not r["oov_glosses"]]
+    selected_records = [r for r in read_sentence_manifest(args.manifest) if r["split"] == args.split]
+    reference_tokens = sum(len(r["glosses"]) for r in selected_records)
+    oov_tokens = sum(sum(g not in gloss_to_id for g in r["glosses"]) for r in selected_records)
+    metrics = {
+        **score_rows(rows), "closed_vocabulary": score_rows(closed),
+        "full_domain": score_rows(rows) if args.scope != "closed" else None,
+        "coverage": {"all_manifest_sentences": len(selected_records), "evaluated_sentences": len(rows),
+                     "in_vocabulary_sentences": sum(r["in_vocabulary"] for r in selected_records),
+                     "oov_tokens": oov_tokens, "reference_tokens": reference_tokens,
+                     "oov_token_rate": oov_tokens / max(reference_tokens, 1)},
+        "by_signer": breakdown(rows, "signer_id"), "by_angle": breakdown(rows, "angle"),
+        "by_gloss_count": breakdown(rows, "reference_length"), "by_length_group": breakdown(rows, "length_group"),
+        "by_feature_source": breakdown(rows, "feature_source"), "per_gloss": per_gloss_errors(rows),
+        "task": TASK, "model_name": "bilstm", "split": args.split, "scope": args.scope,
+        "diagnostic_overfit": bool(checkpoint["config"].get("diagnostic_samples")),
+        "decoder": args.decoder, "beam_width": args.beam_width, "batch_size": args.batch_size,
+        "checkpoint_sha256": file_sha256(args.checkpoint), "manifest_sha256": file_sha256(args.manifest),
+        "provenance": checkpoint["provenance"],
+        "protocol_sha256": file_sha256(args.protocol) if args.protocol else None,
+        "latency": {"batch_p50_ms": float(np.percentile(latencies, 50)),
+                    "batch_p95_ms": float(np.percentile(latencies, 95)), "max_frames": maximum_t,
+                    "includes": "device transfer + forward + CTC decode; excludes feature extraction/loading; no warmup",
+                    "peak_process_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+                    "peak_cuda_allocated_mib": torch.cuda.max_memory_allocated() / 1024**2 if device.type == "cuda" else None},
     }
-    if arguments.korean_predictions:
-        predictions = json.loads(arguments.korean_predictions.read_text(encoding="utf-8"))
-        if any(row["korean_reference"] is None for row in rows):
-            raise ValueError("Korean references are missing from the sentence manifest")
-        missing = [row["sample_id"] for row in rows if row["sample_id"] not in predictions]
-        if missing:
-            raise ValueError(f"missing Korean predictions: {missing[:5]}")
-        korean_hypotheses = [str(predictions[row["sample_id"]]) for row in rows]
-        metrics["translation"] = text_translation_metrics(
-            [str(row["korean_reference"]) for row in rows], korean_hypotheses
-        )
-        for row, prediction in zip(rows, korean_hypotheses):
-            row["korean_prediction"] = prediction
-    arguments.output.mkdir(parents=True, exist_ok=True)
-    (arguments.output / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
-    (arguments.output / "predictions.jsonl").write_text(
-        "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n", encoding="utf-8"
-    )
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "predictions.jsonl").write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+    metrics["predictions_sha256"] = file_sha256(args.output / "predictions.jsonl")
+    write_json(args.output / "metrics.json", metrics)
     print(json.dumps(metrics, ensure_ascii=False))
 
 

@@ -66,6 +66,8 @@ class GlossLSTM(nn.Module):
         from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
         mask = frame_mask.bool()
+        if mask.shape != x.shape[:2]:
+            raise ValueError("sentence time mask shape differs from features")
         lengths = mask.sum(1)
         expected = torch.arange(x.shape[1], device=x.device)[None, :] < lengths[:, None]
         if mask.shape != x.shape[:2] or (lengths < 1).any() or not torch.equal(mask, expected):

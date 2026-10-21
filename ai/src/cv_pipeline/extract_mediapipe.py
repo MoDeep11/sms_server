@@ -20,6 +20,11 @@ def _as_array(landmarks: object | None) -> np.ndarray | None:
 
 
 def extract_video(video_path: str | Path, target_fps: float = 15.0) -> tuple[np.ndarray, np.ndarray]:
+    xy, mask, _ = extract_video_timed(video_path, target_fps)
+    return xy, mask
+
+
+def extract_video_timed(video_path: str | Path, target_fps: float = 30.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run pretrained MediaPipe Holistic over a video at target_fps.
 
     MediaPipe is an extractor here, not a model trained by this repository.
@@ -37,6 +42,7 @@ def extract_video(video_path: str | Path, target_fps: float = 15.0) -> tuple[np.
     next_ms = 0.0
     xyz_frames: list[np.ndarray] = []
     mask_frames: list[np.ndarray] = []
+    timestamps: list[float] = []
     with mp.solutions.holistic.Holistic(
         static_image_mode=False,
         model_complexity=1,
@@ -66,10 +72,11 @@ def extract_video(video_path: str | Path, target_fps: float = 15.0) -> tuple[np.
             xyz[:, 1] *= frame.shape[0]
             xyz_frames.append(xyz)
             mask_frames.append(valid)
+            timestamps.append(timestamp_ms / 1000.0)
     cap.release()
     if not xyz_frames:
         raise ValueError(f"video has no decodable frames: {video_path}")
-    return np.stack(xyz_frames), np.stack(mask_frames)
+    return np.stack(xyz_frames), np.stack(mask_frames), np.asarray(timestamps, dtype=np.float32)
 
 
 def main() -> None:

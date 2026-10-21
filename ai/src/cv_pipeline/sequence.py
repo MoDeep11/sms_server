@@ -15,8 +15,36 @@ from torch.utils.data import Dataset
 
 from .model import build_model, load_model_from_checkpoint
 
+TASK = "continuous_sign_recognition_ctc"
+SENTENCE_PIPELINE_VERSION = "sentence-bilstm-ctc-v2"
+TIME_POLICY = "full-sentence-no-resample-prefix-padding-v1"
 
-def edit_counts(reference: list[str], hypothesis: list[str]) -> dict[str, int]:
+
+def vocabulary_digest(gloss_to_id: dict[str, int]) -> str:
+    return hashlib.sha256(json.dumps(gloss_to_id, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def feature_path_for(manifest: Path, record: dict[str, Any]) -> Path:
+    path = Path(record["features_path"])
+    return path if path.is_absolute() else manifest.parent / path
+
+
+def feature_receipt(manifest: Path, record: dict[str, Any]) -> dict[str, Any]:
+    """Receipts can be produced per split without ever changing the manifest."""
+    path = feature_path_for(manifest, record)
+    receipt = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))
+    if (receipt.get("sample_id") != record["sample_id"]
+            or receipt.get("annotation_sha256") != record.get("annotation_sha256")
+            or receipt.get("vocabulary_sha256") != record.get("vocabulary_sha256")
+            or receipt.get("pipeline_version") != SENTENCE_PIPELINE_VERSION
+            or receipt.get("time_policy") != TIME_POLICY
+            or receipt.get("schema_version") != record.get("schema_version")
+            or receipt.get("feature_version") != record.get("feature_version")):
+        raise ValueError(f"feature receipt does not match manifest/pipeline: {path}")
+    return receipt
+
+
+def edit_alignment(reference: list[str], hypothesis: list[str]) -> list[tuple[str, str | None, str | None]]:
     rows, columns = len(reference) + 1, len(hypothesis) + 1
     cost = np.zeros((rows, columns), dtype=np.int32)
     operation = np.full((rows, columns), "", dtype=object)
@@ -36,17 +64,24 @@ def edit_counts(reference: list[str], hypothesis: list[str]) -> dict[str, int]:
                 (cost[row, column - 1] + 1, "insertion"),
             )
             cost[row, column], operation[row, column] = min(candidates, key=lambda item: item[0])
-    counts = Counter(correct=0, substitution=0, deletion=0, insertion=0)
+    aligned = []
     row, column = len(reference), len(hypothesis)
     while row or column:
         choice = operation[row, column]
-        counts[choice] += 1
+        aligned.append((choice, reference[row - 1] if choice != "insertion" else None,
+                        hypothesis[column - 1] if choice != "deletion" else None))
         if choice in ("correct", "substitution"):
             row, column = row - 1, column - 1
         elif choice == "deletion":
             row -= 1
         else:
             column -= 1
+    return list(reversed(aligned))
+
+
+def edit_counts(reference: list[str], hypothesis: list[str]) -> dict[str, int]:
+    counts = Counter(correct=0, substitution=0, deletion=0, insertion=0)
+    counts.update(choice for choice, _, _ in edit_alignment(reference, hypothesis))
     return dict(counts)
 
 
@@ -66,6 +101,9 @@ def sequence_metrics(references: list[list[str]], hypotheses: list[list[str]]) -
         "deletions": totals["deletion"],
         "insertions": totals["insertion"],
         "reference_tokens": reference_tokens,
+        "substitution_rate": totals["substitution"] / max(reference_tokens, 1),
+        "deletion_rate": totals["deletion"] / max(reference_tokens, 1),
+        "insertion_rate": totals["insertion"] / max(reference_tokens, 1),
         "sentence_exact_match": exact / len(references),
         "sentences": len(references),
     }
@@ -125,6 +163,8 @@ def read_sentence_manifest(path: Path, *, require_features: bool = True) -> list
         raise ValueError(f"sentence JSONL records require {sorted(required)}")
     if len({record["sample_id"] for record in records}) != len(records):
         raise ValueError("duplicate sentence sample_id")
+    if require_features and len({r["features_path"] for r in records}) != len(records):
+        raise ValueError("sentence samples must not share a features_path")
     for record in records:
         if record["split"] not in ("train", "val", "test"):
             raise ValueError(f"unknown sentence split: {record['split']}")
@@ -151,10 +191,22 @@ def read_sentence_manifest(path: Path, *, require_features: bool = True) -> list
 
 
 def sentence_provenance(manifest: Path, gloss_to_id: dict[str, int]) -> dict[str, Any]:
+    from .canonical_schema import FEATURE_VERSION, SCHEMA_VERSION
+
     records = read_sentence_manifest(manifest)
+    digest = vocabulary_digest(gloss_to_id)
+    if any(r.get("vocabulary_sha256") != digest for r in records):
+        raise ValueError("manifest vocabulary differs (including label order); rebuild a new dataset version")
+    expected = {"schema_version": SCHEMA_VERSION, "feature_version": FEATURE_VERSION,
+                "pipeline_version": SENTENCE_PIPELINE_VERSION, "time_policy": TIME_POLICY,
+                "split_version": "aihub-sentence-official-test-v1"}
+    if any(any(r.get(k) != v for k, v in expected.items()) for r in records):
+        raise ValueError("manifest schema, time policy or pipeline version is incompatible")
     return {
         "manifest_sha256": file_sha256(manifest),
-        "vocabulary_sha256": hashlib.sha256(json.dumps(gloss_to_id, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
+        "vocabulary_sha256": digest,
+        "pipeline_version": SENTENCE_PIPELINE_VERSION,
+        "time_policy": TIME_POLICY,
         "split_version": records[0].get("split_version"),
         "schema_version": records[0].get("schema_version"),
         "feature_version": records[0].get("feature_version"),
@@ -177,14 +229,22 @@ def ctc_required_frames(glosses: list[str]) -> int:
 
 class SentenceFeatureDataset(Dataset[dict[str, Any]]):
     def __init__(self, manifest: Path, split: str, gloss_to_id: dict[str, int], *,
-                 allow_oov: bool = False, allow_legacy_features: bool = False) -> None:
+                 allow_oov: bool = False, allow_legacy_features: bool = False,
+                 require_ctc_alignment: bool = True) -> None:
         self.manifest = manifest
         self.records = [record for record in read_sentence_manifest(manifest) if record["split"] == split]
+        self.gloss_to_id = gloss_to_id
+        digest = vocabulary_digest(gloss_to_id)
+        for record in self.records:
+            unknown = sorted(set(record["glosses"]) - gloss_to_id.keys())
+            if (bool(record.get("in_vocabulary", not unknown)) == bool(unknown)
+                    or record.get("vocabulary_sha256", digest) != digest):
+                raise ValueError(f"vocabulary/OOV manifest contract differs: {record['sample_id']}")
         if not allow_oov:
             self.records = [record for record in self.records if record.get("in_vocabulary", True)]
-        self.gloss_to_id = gloss_to_id
         self.allow_oov = allow_oov
         self.allow_legacy_features = allow_legacy_features
+        self.require_ctc_alignment = require_ctc_alignment
         if not self.records:
             raise ValueError(f"no sentence samples for split={split}")
 
@@ -195,10 +255,10 @@ class SentenceFeatureDataset(Dataset[dict[str, Any]]):
         from .canonical_schema import FEATURE_VERSION, SCHEMA_VERSION
 
         record = self.records[index]
-        feature_path = Path(record["features_path"])
-        if not feature_path.is_absolute():
-            feature_path = self.manifest.parent / feature_path
-        if record.get("feature_sha256") and file_sha256(feature_path) != record["feature_sha256"]:
+        feature_path = feature_path_for(self.manifest, record)
+        receipt = None if self.allow_legacy_features else feature_receipt(self.manifest, record)
+        expected_hash = receipt["feature_sha256"] if receipt else record.get("feature_sha256")
+        if expected_hash and file_sha256(feature_path) != expected_hash:
             raise ValueError(f"feature content changed: {feature_path}")
         with np.load(feature_path, allow_pickle=False) as values:
             features = values["features"]
@@ -217,19 +277,22 @@ class SentenceFeatureDataset(Dataset[dict[str, Any]]):
         length = int(frame_mask.sum())
         if not length or not np.array_equal(frame_mask, np.arange(len(features)) < length):
             raise ValueError(f"{feature_path}: time mask must be a nonempty prefix; use landmark masks for detector gaps")
+        if receipt and receipt["frames"] != length:
+            raise ValueError(f"{feature_path}: receipt frame count differs")
         glosses = record["glosses"]
         unknown = [gloss for gloss in glosses if gloss not in self.gloss_to_id]
         if unknown and not self.allow_oov:
             raise ValueError(f"{record['sample_id']}: unknown glosses {unknown}")
         # Full-domain evaluation preserves OOV references without inventing target IDs.
         targets = torch.tensor([] if unknown else [self.gloss_to_id[g] for g in glosses], dtype=torch.long)
-        if not self.allow_oov and length < ctc_required_frames(glosses):
+        if self.require_ctc_alignment and not unknown and length < ctc_required_frames(glosses):
             raise ValueError(f"{record['sample_id']}: CTC alignment needs extra blank frames between repeated glosses")
         return {
             "features": torch.from_numpy(features.copy()), "frame_mask": torch.from_numpy(frame_mask),
             "targets": targets, "glosses": glosses, "sample_id": record["sample_id"],
             "korean_text": record.get("korean_text"), "signer_id": record["signer_id"],
             "angle": record.get("angle", "unknown"), "oov": unknown,
+            "feature_source": receipt["feature_source"] if receipt else "legacy",
         }
 
 
@@ -252,10 +315,11 @@ def collate_sentences(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "target_lengths": torch.tensor([len(sample["targets"]) for sample in samples], dtype=torch.long),
         "glosses": [sample["glosses"] for sample in samples],
         "sample_ids": [sample["sample_id"] for sample in samples],
-        "korean_texts": [sample["korean_text"] for sample in samples],
+        "korean_texts": [sample.get("korean_text") for sample in samples],
         "signer_ids": [sample.get("signer_id", "unknown") for sample in samples],
         "angles": [sample.get("angle", "unknown") for sample in samples],
         "oov": [sample.get("oov", []) for sample in samples],
+        "feature_sources": [sample.get("feature_source", "unknown") for sample in samples],
     }
 
 
@@ -266,6 +330,11 @@ class CTCSignRecognizer(nn.Module):
         self.model_args = dict(model_args)
         self.backbone = build_model(model_name, num_classes=num_glosses, **model_args)
         self.ctc_head = nn.Linear(int(self.backbone.output_size), num_glosses + 1)
+        # Pooling/classification parameters remain for checkpoint compatibility,
+        # but are neither optimized nor used in the continuous recognition path.
+        encoder_ids = {id(p) for p in self.encoder_parameters()}
+        for parameter in self.backbone.parameters():
+            parameter.requires_grad_(id(parameter) in encoder_ids)
 
     def forward(self, features: torch.Tensor, frame_mask: torch.Tensor) -> torch.Tensor:
         encoder = self.backbone.encode_sequence if self.model_name == "bilstm" else self.backbone.encode
@@ -274,7 +343,7 @@ class CTCSignRecognizer(nn.Module):
     def encoder_parameters(self):
         return self.backbone.encoder_parameters()
 
-    def load_isolated_encoder(self, checkpoint: dict[str, Any]) -> None:
+    def load_isolated_encoder(self, checkpoint: dict[str, Any]) -> list[str]:
         if str(checkpoint.get("model_name") or "bilstm") != self.model_name:
             raise ValueError("isolated checkpoint architecture differs from sentence model")
         pretrained = load_model_from_checkpoint(checkpoint)
@@ -286,6 +355,7 @@ class CTCSignRecognizer(nn.Module):
             raise ValueError(f"incompatible or incomplete isolated encoder: {sorted(incompatible)}")
         target.update({key: source[key] for key in required})
         self.backbone.load_state_dict(target)
+        return sorted(required)
 
 
 
@@ -301,3 +371,49 @@ def greedy_ctc_decode(logits: torch.Tensor, lengths: torch.Tensor, id_to_gloss: 
             previous = value
         decoded.append(output)
     return decoded
+
+
+def prefix_beam_ctc_decode(logits: torch.Tensor, lengths: torch.Tensor,
+                           id_to_gloss: dict[int, str], beam_width: int = 10) -> list[list[str]]:
+    """Log-space CTC prefix search, preserving blank-separated repeated glosses.
+
+    Every class is considered; beam width limits prefixes, not vocabulary tokens.
+    No language model or reference tokens enter the search.
+    """
+    if beam_width < 1:
+        raise ValueError("beam_width must be positive")
+    from numpy import logaddexp
+
+    decoded = []
+    for row, length in zip(logits.log_softmax(-1).detach().cpu().numpy(), lengths.cpu().tolist()):
+        beams: dict[tuple[int, ...], tuple[float, float]] = {(): (0.0, -math.inf)}
+        for frame in row[:length]:
+            next_beams: dict[tuple[int, ...], tuple[float, float]] = {}
+
+            def add(prefix: tuple[int, ...], blank: float = -math.inf, nonblank: float = -math.inf) -> None:
+                old_blank, old_nonblank = next_beams.get(prefix, (-math.inf, -math.inf))
+                next_beams[prefix] = (float(logaddexp(old_blank, blank)), float(logaddexp(old_nonblank, nonblank)))
+
+            for prefix, (blank, nonblank) in beams.items():
+                total = float(logaddexp(blank, nonblank))
+                add(prefix, blank=total + float(frame[0]))
+                for token in range(1, len(frame)):
+                    score = float(frame[token])
+                    if prefix and token == prefix[-1]:
+                        add(prefix, nonblank=nonblank + score)
+                        add(prefix + (token,), nonblank=blank + score)
+                    else:
+                        add(prefix + (token,), nonblank=total + score)
+            beams = dict(sorted(next_beams.items(), key=lambda item: float(logaddexp(*item[1])), reverse=True)[:beam_width])
+        best = max(beams, key=lambda prefix: float(logaddexp(*beams[prefix])))
+        decoded.append([id_to_gloss[token] for token in best])
+    return decoded
+
+
+def decode_glosses(logits: torch.Tensor, lengths: torch.Tensor, id_to_gloss: dict[int, str],
+                   decoder: str = "greedy", beam_width: int = 10) -> list[list[str]]:
+    if decoder == "greedy":
+        return greedy_ctc_decode(logits, lengths, id_to_gloss)
+    if decoder == "beam":
+        return prefix_beam_ctc_decode(logits, lengths, id_to_gloss, beam_width)
+    raise ValueError(f"unknown CTC decoder: {decoder}")
