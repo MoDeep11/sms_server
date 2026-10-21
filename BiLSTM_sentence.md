@@ -1,10 +1,13 @@
-# 기존 50-label 기반 BiLSTM 문장 수어 인식·한국어 번역 개발 계획
+# 기존 50-label 기반 BiLSTM 문장 수어 → gloss sequence 개발 계획
 
 - 작성·실물 확인일: 2026-10-20 (Asia/Seoul)
 - 저장소: `/home/modeep/aaa/sms_server`
 - 데이터 루트: `/home/modeep/aaa/sms-data`
-- 현재 판정: **고립 단어 BiLSTM 학습 완료, 실제 연속 문장 BiLSTM-CTC 학습 결과물 미확인, 한국어 번역 모델 학습 미완료.**
-- 이번 작업 범위: 기존 Markdown 문서·코드·데이터·체크포인트 확인 및 후속 개발 계획 작성.
+- 출력 범위: **문장 단위의 연속 수어를 입력받아, 단어 단위 gloss sequence를 순서대로 출력한다.**
+- 현재 판정: **의미 정정 49-label 고립 단어 baseline 학습 완료. 실제 연속 문장 BiLSTM-CTC 학습 완료와는 구분한다.**
+- 이번 수정 범위: 모델의 최종 출력을 gloss sequence로 확정하고 데이터·평가·완료 기준을 정정한다. 한국어 문장 생성은 개발 범위에서 제외한다.
+
+데이터 통계와 과거 코드 점검 결과는 최초 조사 시점의 기록이다. 이후 완료한 49-label baseline과 원천 정리 내역은 [단어 모델 학습·시험 보고서](</home/modeep/aaa/sms_server/new label BiLSTM word.md>)를 따른다.
 
 ## 1. 현재까지의 작업 문맥과 확인 결론
 
@@ -24,7 +27,7 @@
 | `data_analysis.md` | 2026-10-07 의미가 다른 4개 WORD ID 발견 | 재학습 전에 반드시 반영할 데이터 정정 |
 | `backend/AGENTS.md`, `backend/CONTRIBUTING.md` | 백엔드 구조·검증·기여 규칙 | 서비스 연결 단계에서 적용 |
 
-### 1.2 실제 산출물로 확인한 학습 상태
+### 1.2 최초 산출물 점검 당시의 학습 상태
 
 | 대상 | 확인 근거 | 판정 |
 |---|---|---|
@@ -33,7 +36,6 @@
 | 문장 BiLSTM-CTC | `sequence.py`, `train_sequence.py`, `evaluate_sequence.py`, `benchmark_sequence.py` 존재 | 코드 구현됨 |
 | 실제 문장 checkpoint | 확인한 checkpoint에 `task=continuous_sign_recognition_ctc`, `ctc_head.*`, `gloss_to_id`를 갖춘 결과 없음 | 학습 완료 근거 없음 |
 | 문장 학습 데이터 | 학습용 sentence JSONL 및 `[T,465]` 문장 feature NPZ 미발견 | 학습 입력 미준비 |
-| 한국어 생성 모델 | 외부 한국어 예측을 평가하는 코드는 있으나 한국어 생성기·학습 결과물 없음 | 미구현·미학습 |
 
 실물 확인 범위는 저장소 `ai/`, 외부 데이터의 `runs/`, `derived/`, `manifests/`, `raw/sentence/`이다. 다른 서버·원격 저장소의 학습 여부는 이 판정 범위 밖이다.
 
@@ -66,7 +68,7 @@
 | 현재 50개 어휘만으로 전체 gloss를 설명하는 F 표본 | 269개, 17개 SEN ID |
 | 위 표본 중 gloss가 2개 이상인 표본 | **0개** |
 | `다리` 제외 49개 어휘로 제한한 결과 | 동일: 269개, 17개 SEN ID, 모두 한 gloss |
-| 검사한 F 주석의 한국어 문장 reference | 없음. `metaData`는 url/name/duration/exportedOn만 포함 |
+| 한국어 문장 reference | 이번 gloss sequence 학습·평가에는 필요하지 않음 |
 
 분석은 `data`를 `start` 순서로 정렬한 후 `attributes[].name` 전체를 읽고 앞뒤 공백을 제거한 뒤, 빈 정답을 제외해 모든 token의 어휘 포함 여부를 검사했다. 정면 F 기준의 결과이며 다른 4각도의 전체 token 정합성은 후속 audit 대상이다. 위 17개 SEN ID가 모든 signer에 완전하게 존재한다는 뜻도 아니다.
 
@@ -74,7 +76,7 @@
 
 추가로 `NIA_SL_SEN1573_REAL14_U_F`, `NIA_SL_SEN1085_REAL11_U_F` 같은 이름이 있어 angle은 마지막 token으로 해석해야 한다. WORD1536에서 해결한 semantic ID 정규화 원칙을 SEN에도 적용한다.
 
-**따라서 우선 경로는 기존 응급 어휘로 자연스러운 문장을 별도 수집하는 것이다.** AI Hub SEN은 어휘 확장이 필요한 별도 실험으로 남긴다. 로컬 주석만으로 학습 가능한 문장 feature나 한국어 정답이 준비된 것으로 판정하지 않는다.
+**따라서 우선 경로는 기존 응급 어휘로 자연스러운 문장을 별도 수집하는 것이다.** AI Hub SEN은 어휘 확장이 필요한 별도 실험으로 남긴다. 학습에는 주석의 정답 gloss sequence와 대응하는 실제 문장 feature가 필요하다. 한국어 문장 정답의 부재는 이번 태스크의 학습 장애물이 아니다.
 
 ## 2. 개발 목표와 출력 범위
 
@@ -87,20 +89,21 @@
   → LayerNorm + 2-layer BiLSTM(hidden=256, bidirectional)
   → 프레임별 Linear(512 → V+1)
   → CTC loss / CTC decoding
-  → gloss sequence
-  → 별도 gloss-to-Korean 모듈
-  → 한국어 문장
+  → 순서 있는 단어 단위 gloss sequence (최종 출력)
 ```
 
 V는 의미 검수가 끝난 gloss 개수다. 초기에는 49개, 올바른 `다리(신체)` 데이터를 확보한 뒤 원래 목표인 50개로 복귀한다. CTC 출력은 각각 50차원 또는 51차원이며, 추가 1개는 blank다.
 
 고립 단어의 attention pooling과 분류 head는 문장 예측 경로에서 사용하지 않는다. 문장 전체를 한 벡터로 합치면 프레임별 정렬을 학습할 수 없으므로 encoder의 시간별 출력을 CTC head에 직접 전달한다.
 
-### 2.2 인식과 번역의 완료를 구분
+### 2.2 입력 문장과 출력 gloss의 단위를 구분
 
-- **연속수어 인식:** 영상 → gloss 열. WER와 S/D/I로 평가한다.
-- **한국어 번역:** gloss 열 → 한국어. 생성 모듈과 한국어 reference가 별도로 필요하다.
-- **전체 파이프라인:** 영상에서 예측한 gloss를 한국어 생성기에 넣어 최종 의미 보존을 평가한다.
+- **입력:** 단어 경계를 미리 나누지 않은 문장 전체의 연속 수어 영상/feature.
+- **출력:** 수어 동작의 순서를 따르는 단어 단위 gloss 배열. 예: `["숨차다", "돕다", "제발"]`.
+- **학습 정답:** 동일 문장 구간의 정답 gloss sequence. 한국어 어순에 맞춘 문장으로 재작성하지 않는다.
+- **평가:** 정답 배열과 예측 배열의 token 순서·누락·삽입·치환·반복을 비교한다.
+
+이 문서에서 문장 단위 수어 번역은 연속수어 인식(영상→gloss sequence)을 뜻한다. 최종 결과는 gloss 배열이며, 한국어 문장 생성기나 gloss-to-Korean 학습은 범위에 포함하지 않는다.
 
 처음에는 시작/종료 버튼으로 문장 경계를 주는 방식으로 구현한다. BiLSTM은 문장 전체 문맥을 사용하므로 종료 후 결과를 확정하는 모델이다. 고립 단어 sliding-window의 중복 제거를 문장 학습으로 간주하지 않는다. 프레임 즉시 확정이 필요한 causal streaming은 별도 후속 실험이다.
 
@@ -119,7 +122,7 @@ V는 의미 검수가 끝난 gloss 개수다. 초기에는 49개, 올바른 `다
 
 원본 파일은 보존하고 manifest에서만 제외한다. `눈/찔리다/팔`은 각각 WORD1372/WORD2481/WORD1147이 남는다. `다리`는 올바른 다른 WORD ID가 없으므로 대체 자료 전에는 49-class로 명시한다.
 
-현재 official-test-v2 CSV에 위 필터를 계산 적용해 수치를 재확인했다. 아직 정정 manifest·shard·checkpoint가 생성된 것은 아니다.
+아래는 원천 정리 전 official-test-v2 CSV에 위 필터를 적용해 재확인한 분포다. 이후 정정 manifest·shard 제작과 49-label checkpoint 학습·시험을 완료했으며, 현재 재사용할 baseline은 [단어 모델 보고서](</home/modeep/aaa/sms_server/new label BiLSTM word.md>)를 참조한다.
 
 | 항목 | 기존 | 의미 정정 후 |
 |---|---:|---:|
@@ -137,6 +140,8 @@ SEN과 새 촬영 문장도 동음이의어 의미를 다시 검수한다. WORD 
 ### 3.2 기존 checkpoint를 그대로 전이하면 안 되는 이유
 
 구형 v1 checkpoint는 REAL17/18을 train에서 보았다. 이 가중치에서 시작한 문장 모델도 REAL17/18에 대해 unseen-signer라고 주장할 수 없다. encoder 동결이나 head 교체로 이 문제가 사라지지 않는다.
+
+의미 정정 49-label baseline은 이미 학습·시험됐으며 [결과 보고서](</home/modeep/aaa/sms_server/new label BiLSTM word.md>)의 checkpoint를 우선 활용한다. 아래는 그 사전학습 protocol과 재현 순서다.
 
 기본 전이 경로:
 
@@ -176,7 +181,7 @@ CTC blank는 정렬상의 빈 출력이다. OOV나 unknown 의미를 대신하�
 필수 수집·주석 항목:
 
 - 문장 전체 영상 또는 문장 전체의 landmark sequence, 실제 시간축·fps.
-- 검수된 gloss sequence와 한국어 reference.
+- 검수된 순서 있는 gloss sequence. 한국어 문장 reference는 필수 수집 항목이 아니다.
 - 익명 signer ID, session ID, utterance/capture group, angle, 촬영 source.
 - 원본·파생 관계, semantic status, 검수자·검수 시점.
 - 가능하면 형태소 경계와 비수지 표현. CTC 학습에 정확한 단어 경계는 필수가 아니나 오류 분석에 활용한다.
@@ -192,7 +197,7 @@ CTC blank는 정렬상의 빈 출력이다. OOV나 unknown 의미를 대신하�
 2. 정면에서 관측한 443개 gloss와 추가 audit 결과 중 목표 도메인에 필요한 부분집합을 선정한다. 무조건 전부 추가하지 않는다.
 3. 의미를 보존한 전체 문장만 선택하고 OOV가 있는 표본은 격리한다.
 4. 선택한 SEN의 실제 keypoint 또는 MP4를 확보한다. 주석의 URL을 다운로드 완료로 간주하지 않는다.
-5. 문장별 한국어 정답은 승인된 대응 자료를 확보하거나 별도로 검수해 작성한다. SEN ID·파일명으로 내용을 추정하지 않는다.
+5. 형태소 주석을 시간순으로 정렬해 문장별 정답 gloss sequence를 만들고 실제 동작과 대조한다. 한국어 문장 정답은 만들지 않아도 되며, SEN ID·파일명으로 gloss를 추정하지 않는다.
 6. 응급 49/50-gloss 실험과 data/vocabulary version·평가 결과를 분리한다.
 
 고립 단어 clip을 이어 붙이는 합성 문장은 decoder·loss·배치의 smoke test에만 쓴다. 실제 coarticulation과 전이 동작을 학습한 문장 성능으로 보고하지 않는다.
@@ -201,10 +206,10 @@ CTC blank는 정렬상의 빈 출력이다. OOV나 unknown 의미를 대신하�
 
 ### 5.1 문장 JSONL
 
-현재 loader의 필수 필드인 `sample_id`, `signer_id`, `split`, `features_path`, `glosses`를 유지한다. 번역 실험에서는 `korean_text`도 필수로 한다. 다음은 형식 예시이며 실제 학습 표본이 아니다.
+현재 loader의 필수 필드인 `sample_id`, `signer_id`, `split`, `features_path`, `glosses`를 유지한다. 학습·평가의 정답은 `glosses` 배열이다. `korean_text`와 한국어 문장 reference는 필수가 아니며 모델 입력·출력·완료 조건에 사용하지 않는다. 다음은 형식 예시이며 실제 학습 표본이 아니다.
 
 ```json
-{"sample_id":"EMG_P01_S01_0001_F","signer_id":"P01","split":"train","features_path":"features/EMG_P01_S01_0001_F.npz","glosses":["숨차다","돕다","제발"],"korean_text":"숨이 차요. 도와주세요.","utterance_group":"P01_S01_0001","template_group":"breathing_help_01","session_id":"S01","feature_source":"mediapipe","schema_version":"canonical74-common2d-v1","feature_version":"common2d74-v1","split_version":"emergency-sentence-signer-v1"}
+{"sample_id":"EMG_P01_S01_0001_F","signer_id":"P01","split":"train","features_path":"features/EMG_P01_S01_0001_F.npz","glosses":["숨차다","돕다","제발"],"utterance_group":"P01_S01_0001","template_group":"breathing_help_01","session_id":"S01","feature_source":"mediapipe","schema_version":"canonical74-common2d-v1","feature_version":"common2d74-v1","split_version":"emergency-sentence-signer-v1"}
 ```
 
 NPZ의 기본 계약:
@@ -323,34 +328,28 @@ S2/S3는 각각 seed 42/123/2026으로 수행한다. 단일 최고 seed만 제�
 
 원천 JSON 전체 대신 검증한 문장 feature와 고정 manifest를 GPU 환경으로 옮긴다. 학습 시간·메모리·문장 길이를 작은 run에서 측정한 후 전체 소요량을 추정한다. 현재 환경에서 정식 학습이 끝났다고 기록하지 않는다.
 
-## 8. 한국어 번역 모듈 개발
+## 8. Gloss decoding과 최종 출력 계약
 
-### 8.1 K0: 제한된 어휘의 규칙 기반 기준선
+### 8.1 프레임 출력을 단어 sequence로 변환
 
-검수한 gloss 조합과 한국어 표현의 대응 규칙으로 첫 동작 기준선을 만든다. 순서·부정·방향을 보존하고, 규칙 밖 표현은 불확실 상태로 반환한다. test 정답을 검색표로 저장하지 않는다.
+BiLSTM-CTC는 각 실제 시간 위치에서 `V+1` logits를 출력한다. 추론에서는 padding을 제외한 길이까지만 greedy CTC decoding을 적용한다. 같은 경로의 인접 동일 ID를 축약한 뒤 blank를 제거하고, 남은 ID를 고정 vocabulary의 gloss로 변환한다. 학습 loss는 추론 경로에 필요하지 않다.
 
-이는 전체 연결을 검증하는 번역 baseline이며 **번역 모델을 학습한 결과는 아니다.**
+반복된 실제 단어는 보존한다. 경로 `[아프다, blank, 아프다]`의 최종 결과는 `["아프다", "아프다"]`다. 결과 배열에 일반적인 연속 중복 제거를 추가해 이를 하나로 줄이지 않는다. prefix beam search는 validation에서 WER 개선을 확인한 경우 별도로 선택한다.
 
-### 8.2 K1: 학습형 gloss-to-Korean
+### 8.2 반환 형식과 추론 경계
 
-문장별 gloss↔한국어 pair를 충분히 확보한 후 별도로 개발한다.
+문장 하나의 반환 예시:
 
-```text
-gloss token embedding
-  → BiLSTM encoder
-  → attention을 사용하는 단방향 LSTM decoder
-  → 한국어 문자 sequence + BOS/EOS/PAD
+```json
+{"sample_id":"EMG_P01_S01_0001_F","predicted_glosses":["숨차다","돕다","제발"]}
 ```
 
-초기 문자 단위 decoder는 train에서만 문자 집합을 구축하고 UNK 정책을 고정한다. 데이터 규모에 따라 사전학습 번역 모델 사용 여부를 후속 비교하되, 현재 존재하는 모델처럼 취급하지 않는다.
-
-- gold gloss→한국어로 생성기 자체를 학습·평가한다.
-- 영상이 예측한 gloss→한국어로 전체 파이프라인을 별도 평가한다.
-- 인식 오류를 반영한 학습 pair가 필요하면 train 내부의 out-of-fold 예측을 사용한다.
-- template/composition holdout을 유지해 정답 문장 암기와 새로운 조합의 생성을 구분한다.
-- 입력 근거 없이 증상·진단·긴급 요청·부정·좌우 정보를 추가하거나 제거하지 않는지 사람이 검수한다.
-
-현재 `evaluate_sequence.py --korean-predictions`는 외부 `{sample_id: prediction}` JSON을 받아 평가할 뿐이다. K1 학습·생성 실행기는 새로 구현해야 한다.
+- `predicted_glosses`가 최종 결과다. blank/padding ID와 vocabulary 밖 token을 출력 배열에 넣지 않는다.
+- 수어 수행 순서와 원래 gloss 경계를 유지한다. 한국어 문장 어순으로 정렬하거나 조사·어미·문장부호를 만들어 붙이지 않는다.
+- 화면에서 공백으로 이어 보여줄 수 있으나, 저장·전송의 기준 형식은 token 경계가 명확한 배열이다.
+- 평가용 `reference_glosses`와 예측용 `predicted_glosses`를 별도로 저장한다. 실제 추론은 정답 gloss나 한국어 문장을 입력받지 않는다.
+- 문장 시작/종료 세션은 feature를 모아 한 번의 전체 sequence를 반환한다. 서로 겹치는 단어 분류 window의 결과를 단순 연결하는 방식과 구분한다.
+- 무동작/품질 불량의 빈 출력 또는 불확실 상태는 별도 정책·검증 결과와 함께 보고하고 임의의 gloss를 채워 넣지 않는다.
 
 ## 9. 평가 지표와 수용 기준
 
@@ -358,19 +357,18 @@ gloss token embedding
 |---|---|
 | gloss 인식 | corpus WER=(S+D+I)/N, S/D/I 개수·비율, sentence exact match |
 | 세부 분석 | signer, angle, 길이, gloss·compound·반복, seen/unseen composition별 결과 |
-| 번역 | gold-gloss 입력과 predicted-gloss 입력을 분리한 CER, exact match, BLEU-4 |
-| 의미 보존 | 핵심 증상·요청·부정·좌우 정보의 누락/왜곡/추가 사례와 검수 결과 |
+| gloss 의미 검수 | 핵심 증상·요청·부정·좌우를 나타내는 정답 gloss의 누락·치환·삽입 사례 |
 | 동작 품질 | blank-only/무동작 오출력, OOV 거부·불확실 처리, 장시간 landmark 누락 |
-| 지연·자원 | 문장 종료 후 feature→CTC→번역의 p50/p95, 최대 T, peak RAM/VRAM |
+| 지연·자원 | 문장 종료 후 feature→BiLSTM-CTC→gloss decoding의 p50/p95, 최대 T, peak RAM/VRAM |
 
-현재 CER은 공백 제거 문자열 기준이며, `korean_exact_match`도 동일한 문자열 비교에서 계산된다. BLEU-4는 공백 tokenization·add-one smoothing을 사용하는 자체 구현이다. 일반적인 외부 BLEU 값과 직접 비교하지 말고 metric 버전·정규화 방식을 함께 기록한다. 문장 길이가 짧아 BLEU만으로 번역 성공을 판정하지 않는다.
+`sentence_exact_match`는 예측 gloss 배열 전체가 정답 gloss 배열과 순서·길이·반복까지 일치하는 비율이다. 한국어 문장의 일치율이 아니다. 기존 코드에 한국어 평가 옵션이 있더라도 이번 평가에는 사용하지 않는다.
 
 초기 연구 gate 제안은 다음과 같다. 실측 성능이나 배포 보장치가 아니다.
 
 - 데이터 gate: 의미 정정·누출·OOV·NaN·CTC 불가능 정렬 오류 0.
 - 작은 실제 문장 overfit gate: train WER ≤ 0.05.
 - 파일럿 목표: unseen-signer validation gloss WER ≤ 0.30을 초기 점검선으로 사용하고 S2/S3 차이를 함께 보고한다.
-- 번역 gate: 전체 평균과 별도로 부정·좌우·핵심 요청의 의미 보존을 전문가가 검수한다.
+- 출력 gate: JSON의 `predicted_glosses` 배열이 단어 단위 token 순서와 반복을 보존하고, 평가 정답과 token 단위로 비교된다.
 - 지연 초기 목표: 합의한 최대 문장 길이와 장치에서 문장 종료 후 p95 1초 이내. 종료 전 촬영 시간은 이 지연과 구분한다.
 
 test 결과를 본 뒤 위 기준에 맞도록 모델을 반복 조정하지 않는다. 실패 시 원인과 다음 데이터 버전을 기록하고 새 holdout을 설계한다.
@@ -381,21 +379,20 @@ test 결과를 본 뒤 위 기준에 맞도록 모델을 반복 조정하지 않
 
 | 경로 | 작업 |
 |---|---|
-| `ai/config/emergency49-semantic-v1-labels.txt` 신규 | 정정 49개 목록, 원래 순서 유지 |
+| `ai/config/emergency49-semantic-v1-labels.txt` | 확보한 baseline의 정정 49개 목록과 순서 유지 |
 | `ai/config/emergency50-semantic-v2-labels.txt` 신규 | 올바른 다리 자료 확보 후 50개 복구 |
 | `ai/src/cv_pipeline/build_manifest.py` | 50개 고정 검사 일반화, semantic exclusion·audit 반영 |
 | `ai/src/cv_pipeline/split_manifest.py` | 기존 공식 split 재사용, source partition 검증 유지 |
-| `ai/src/cv_pipeline/build_sentence_manifest.py` 신규 | SEN/촬영 주석 join, 전체 gloss·한국어 정답·group·version 기록 |
+| `ai/src/cv_pipeline/build_sentence_manifest.py` 신규 | SEN/촬영 주석 join, 정답 gloss sequence·group·version 기록 |
 | `ai/src/cv_pipeline/build_sentence_features.py` 신규 | 가변 T 전체 문장 feature, fps/결측/overlay QA |
 | `ai/src/cv_pipeline/extract_mediapipe.py` | 공통 pixel-equivalent adapter로 통합 |
 | `ai/src/cv_pipeline/model.py` | BiLSTM padding 길이 처리, 기존 isolated checkpoint 호환 검증 |
 | `ai/src/cv_pipeline/sequence.py` | loader·CTC 길이·schema/hash·encoder 전이 검증 |
 | `ai/src/cv_pipeline/train_sequence.py` | provenance, resume, finite loss, 학습 통계·선택 기준 강화 |
-| `ai/src/cv_pipeline/evaluate_sequence.py` | 고정 protocol 검증, subgroup·지연·번역 결과 기록 |
+| `ai/src/cv_pipeline/evaluate_sequence.py` | 고정 protocol 검증, gloss WER/S/D/I·subgroup·지연 결과 기록 |
 | `ai/src/cv_pipeline/benchmark_sequence.py` | content hash·중복 seed·예산 일치 검사 |
-| `ai/src/cv_pipeline/train_gloss_to_korean.py` 신규 | K1 번역 모델 학습 및 생성 |
 | `ai/src/cv_pipeline/export_sequence.py` 신규 | 가변 T CTC 모델 export 및 재현성 검사 |
-| `ai/src/cv_pipeline/sentence_session.py` 신규 | 시작/종료→전체 CTC→번역, 결과 불확실 상태 전달 |
+| `ai/src/cv_pipeline/sentence_session.py` 신규 | 시작/종료→전체 CTC→gloss sequence, 결과 불확실 상태 전달 |
 | `ai/tests/test_sequence.py` 및 추가 테스트 | BiLSTM 배치 길이, 반복 gloss, 누출·전이·평가 protocol |
 
 새 데이터·결과는 현재 쓰기 가능한 `ai/artifacts/` 아래 별도 버전으로 만든다. 외부 `sms-data`의 기존 결과를 덮어쓰지 않는다.
@@ -412,7 +409,7 @@ ai/artifacts/sentence-v1/
 ├─ runs/
 │  ├─ scratch/bilstm/seed-{42,123,2026}/
 │  └─ transfer/bilstm/seed-{42,123,2026}/
-├─ translation/             # K0 규칙 또는 K1 학습·생성 결과
+├─ predictions/             # sample_id별 predicted_glosses JSONL
 └─ reports/                 # validation 집계, 동결 protocol, 최종 test
 ```
 
@@ -443,7 +440,7 @@ PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.train_sequence \
   --vocabulary ai/config/emergency49-semantic-v1-labels.txt \
   --output ai/artifacts/sentence-v1/runs/transfer/bilstm/seed-42 \
   --model bilstm --hidden-size 256 --num-layers 2 --dropout 0.3 \
-  --init-isolated-checkpoint ai/artifacts/sentence-v1/isolated49/runs/seed-42/best.pt \
+  --init-isolated-checkpoint ai/artifacts/word49-semantic-official-v1/runs/bilstm-t45-seed42/best.pt \
   --freeze-encoder-epochs 5 \
   --epochs 60 --batch-size 16 --lr 0.0001 \
   --early-stopping 10 --seed 42 --device cuda
@@ -461,7 +458,7 @@ PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.evaluate_sequence \
   --output ai/artifacts/sentence-v1/reports/transfer-seed-42-val
 ```
 
-test는 validation 선택을 끝내고 protocol을 동결한 뒤 선택된 checkpoint·seed 정책에 대해서만 실행한다. 위 명령의 split과 output을 최종 평가 경로로 바꾼다. 번역기는 test reference를 입력받지 않고 predicted gloss만 받아 한국어 예측 JSON을 만든다. 생성된 JSON을 `--korean-predictions`로 전달해 전체 번역을 평가한다.
+test는 validation 선택을 끝내고 protocol을 동결한 뒤 선택된 checkpoint·seed 정책에 대해서만 실행한다. 위 명령의 split과 output을 최종 평가 경로로 바꾼다. 모델은 문장 feature만으로 `predicted_glosses`를 출력하며 정답 gloss는 평가기가 WER/S/D/I와 sequence exact match를 계산할 때만 사용한다.
 
 현재 `benchmark_sequence`는 scratch와 transfer를 섞으면 거부하므로 각각의 3-seed run을 따로 집계하고 두 집계 결과를 비교한다. 50개로 복구한 실험도 별도 집계한다.
 
@@ -470,11 +467,11 @@ test는 validation 선택을 끝내고 protocol을 동결한 뒤 선택된 check
 | 순서 | 작업 | 다음 단계로 넘어갈 조건 |
 |---|---|---|
 | P0 | 의미 정정 및 어휘·split·source 이력 확정 | 4개 오라벨 제외, 49/50 범위 명시, pretrain 누출 없음 |
-| P1 | 정정 isolated BiLSTM 재학습 + 실제 응급 문장 수집 | 새 encoder와 실제 다중 gloss 문장 확보 |
+| P1 | 확보한 정정 isolated encoder 활용 + 실제 응급 문장 수집 | encoder provenance와 실제 다중 gloss 문장 확보 |
 | P2 | 문장 manifest/feature builder 및 BiLSTM·CTC 정확성 보완 | 전체 데이터 QA, padding·반복·길이 테스트 통과 |
 | P3 | 실제 문장 overfit → scratch/transfer 3-seed 학습 | loss·WER·checkpoint·provenance가 재현됨 |
-| P4 | K0 번역 기준선 → K1 번역 학습 | 한국어 pair, 생성 실행기, gold/predicted gloss 분리 평가 |
-| P5 | 고정 holdout 평가·오류 분석·종료 후 추론 통합 | gloss·한국어·지연 결과 및 한계 보고 |
+| P4 | CTC decoding·출력 계약·MediaPipe 적응 검증 | 순서·반복 보존 gloss 배열, WER/S/D/I·source별 결과 |
+| P5 | 고정 holdout 평가·오류 분석·종료 후 추론 통합 | gloss sequence·지연 결과 및 한계 보고 |
 
 데이터 수집과 P0/P2 구현은 병행할 수 있다. 정식 학습 일정은 실제 문장 데이터와 GPU 확보 후 작은 run의 측정값으로 잡는다.
 
@@ -482,12 +479,12 @@ test는 validation 선택을 끝내고 protocol을 동결한 뒤 선택된 check
 
 - [ ] 의미 정정된 49개 또는 복구된 50개 vocabulary와 사유가 고정됐다.
 - [ ] 문장 test signer가 pretrain/fine-tune/모델 선택 이력과 겹치지 않는다.
-- [ ] 실제 연속 문장의 feature·gloss·한국어 reference가 대응한다.
+- [ ] 실제 연속 문장의 feature와 정답 gloss sequence가 대응한다.
 - [ ] 가변 길이 BiLSTM padding, CTC 인접 반복·불가능 정렬 검사가 통과했다.
 - [ ] 실제 문장 학습의 history와 `task=continuous_sign_recognition_ctc` checkpoint가 존재한다.
 - [ ] 3-seed validation WER·S/D/I·exact match와 실패 사례를 보고했다.
-- [ ] 한국어 생성기가 동작하고, 학습형이라고 부를 경우 K1 학습 산출물이 존재한다.
-- [ ] gold-gloss 번역과 영상→한국어 전체 성능을 분리했다.
+- [ ] 최종 추론 결과가 문장 하나당 `predicted_glosses` 배열로 반환된다.
+- [ ] token 순서·인접 반복·blank 제거 및 정답/예측 gloss 비교를 검증했다.
 - [ ] 최종 protocol 동결 후 holdout 결과·지연·의미 검수를 기록했다.
 
 ## 13. 이번 상태 확인에서 수행한 검증
@@ -505,7 +502,7 @@ test는 validation 선택을 끝내고 protocol을 동결한 뒤 선택된 check
 PYTHONPATH=ai/src .venv/bin/python -m pytest ai/tests -q -p no:cacheprovider
 ```
 
-위 테스트 결과는 기존 코드의 검증 기록이며, 이 계획에 나열한 미구현 기능이나 실제 문장 학습·번역 품질을 검증한 결과는 아니다.
+위 테스트 결과는 기존 코드의 검증 기록이며, 이 계획에 나열한 미구현 기능이나 실제 문장의 gloss sequence 인식 품질을 검증한 결과는 아니다.
 
 주요 근거:
 

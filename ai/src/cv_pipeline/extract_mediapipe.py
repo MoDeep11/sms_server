@@ -62,6 +62,8 @@ def extract_video(video_path: str | Path, target_fps: float = 15.0) -> tuple[np.
                 _as_array(result.face_landmarks),
                 _as_array(result.pose_landmarks),
             )
+            xyz[:, 0] *= frame.shape[1]
+            xyz[:, 1] *= frame.shape[0]
             xyz_frames.append(xyz)
             mask_frames.append(valid)
     cap.release()

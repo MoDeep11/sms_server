@@ -61,6 +61,19 @@ class GlossLSTM(nn.Module):
         encoded, _ = self.lstm(self.input_norm(x))
         return encoded
 
+    def encode_sequence(self, x: torch.Tensor, frame_mask: torch.Tensor) -> torch.Tensor:
+        """Sentence path; preserve the historical isolated-classifier path above."""
+        from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
+
+        mask = frame_mask.bool()
+        lengths = mask.sum(1)
+        expected = torch.arange(x.shape[1], device=x.device)[None, :] < lengths[:, None]
+        if mask.shape != x.shape[:2] or (lengths < 1).any() or not torch.equal(mask, expected):
+            raise ValueError("sentence masks must contain a nonempty prefix followed by padding")
+        packed = pack_padded_sequence(self.input_norm(x), lengths.cpu(), batch_first=True, enforce_sorted=False)
+        encoded, _ = self.lstm(packed)
+        return pad_packed_sequence(encoded, batch_first=True, total_length=x.shape[1])[0]
+
     def forward(self, x: torch.Tensor, frame_mask: torch.Tensor | None = None) -> torch.Tensor:
         encoded = self.encode(x, frame_mask)
         scores = self.attention(encoded).squeeze(-1)
