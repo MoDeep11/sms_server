@@ -1,0 +1,173 @@
+{
+  "created_kst": "2026-10-23T20:13:06.654818+09:00",
+  "parent_commit": "67e0f0ecdb1a9416ead1aec500e81cc7607ffa31",
+  "note": "Model binaries remain ignored; inventory hashes and independent baseline best copies preserve existing artifacts. No old run is overwritten.",
+  "backup_root": "/home/modeep/aaa/sms_server/ai/artifacts/tcn-preservation-20261023",
+  "models": [
+    {
+      "path": "/home/modeep/aaa/sms-data/runs/bilstm-common2d-t45-seed42-cpu-v2/best.pt",
+      "bytes": 38615249,
+      "sha256": "c581353356ef669e514ea90508f3d782b7265bcc838d9c3d8c8cfbd1c5709980"
+    },
+    {
+      "path": "/home/modeep/aaa/sms-data/runs/bilstm-common2d-t45-seed42-cpu-v2/last.pt",
+      "bytes": 38615249,
+      "sha256": "8636dff0d69c74207dec5b52ae10132cb0e8e06fd071f8f23279709065dd73a0"
+    },
+    {
+      "path": "/home/modeep/aaa/sms-data/runs/bilstm-e0-t30-seed42/best.pt",
+      "bytes": 38368145,
+      "sha256": "92ffc798275062603de611b603b5f14087ade614c512e3452d0e4d4c4193625c"
+    },
+    {
+      "path": "/home/modeep/aaa/sms-data/runs/bilstm-e0-t30-seed42/last.pt",
+      "bytes": 38368145,
+      "sha256": "251d1593f4fec720d4721a1d7b1af6beff81140877b18f890e8c546bba510811"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/bilstm/seed-42/best.pt",
+      "bytes": 1594705,
+      "sha256": "a53629d808224f383c73dadd63ac213cab26a79ed76812625f2a805eb5be1582"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/bilstm/seed-42/last.pt",
+      "bytes": 1594705,
+      "sha256": "ac893346d0af3c047e7023130edbbb3f67e6d48cbfc04647843b93955d0ac42d"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/stgcn/seed-42/best.pt",
+      "bytes": 351874,
+      "sha256": "6d4ce73b31999cb5bf8b37731f8797543a4d665a20d895965603aaa22e2c60c0"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/stgcn/seed-42/last.pt",
+      "bytes": 351874,
+      "sha256": "ecbe60e4744d101a6d1d1d7cf8cea440a385ca2235aa6e4da8221fac8b502726"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/tcn/seed-42/best.pt",
+      "bytes": 298621,
+      "sha256": "aed5d2c5c902998bbdd6e71f1dfbbad64dd2c184305a36e5d1ecfddf6ebbf892"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/tcn/seed-42/last.pt",
+      "bytes": 298621,
+      "sha256": "387bd834158330a0139cbf4eff9c5ee281152a844d2ea3d807ff9bd0fa4ef497"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/transformer/seed-42/best.pt",
+      "bytes": 376769,
+      "sha256": "8861131c28868b662995c29718819b5232b2e9a74bd3fcca7b5fbb0dcff1f6cc"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/model-smoke/transformer/seed-42/last.pt",
+      "bytes": 376769,
+      "sha256": "f08b3f9a80360c4d75b8454c670edacfe1ed2efc006a0f577d5712e1d3c744c1"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/preservation-20261023/legacy50-best.pt",
+      "bytes": 38615249,
+      "sha256": "c581353356ef669e514ea90508f3d782b7265bcc838d9c3d8c8cfbd1c5709980"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/preservation-20261023/word49-best.pt",
+      "bytes": 38610321,
+      "sha256": "eed53965cf6edfb6b27eccafe297c2d6b4c5876c3c24ac4fc0edc4a417c0d048"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/bilstm/seed-123/inference-weights.pt",
+      "bytes": 12346155,
+      "sha256": "528726ee7157f9be5c00ee46809835705738c23e9702fd87f14f7a3992c1dab7"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/bilstm/seed-123/model-scripted.pt",
+      "bytes": 12366670,
+      "sha256": "bc2bb404311d0aa5577e524e44dc5da96be572f9eafaebda0e3034f55bc14a9b"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/bilstm/seed-2026/inference-weights.pt",
+      "bytes": 12346155,
+      "sha256": "732e1e8d856c4c569477b4378bb981b3d23d22c53a5daae8024a723b2a8da5d7"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/bilstm/seed-2026/model-scripted.pt",
+      "bytes": 12366670,
+      "sha256": "d79f8c39b4e0f7128dccdbd6875e79cebb13beba60e7ba509738be6036473e33"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/bilstm/seed-42/inference-weights.pt",
+      "bytes": 12346155,
+      "sha256": "2b27f6358eab9831b1850b9b409a277cda3db92a2663efe3044d232caba60fab"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/bilstm/seed-42/model-scripted.pt",
+      "bytes": 12366670,
+      "sha256": "dc89719e47037744e8e67cd5c67a5c96327980f3c405466d62a8bf4ea5007df1"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/diagnostic-smoke/inference-weights.pt",
+      "bytes": 12346155,
+      "sha256": "2e383594ab86d99ba81311dd9ec530bfd3e1104b51ff4d2038f985e4a61891b8"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/exports/diagnostic-smoke/model-scripted.pt",
+      "bytes": 12366606,
+      "sha256": "e5972f542b647392f475b8b22695b33703a653eb76efdadf846ec9312cb0e684"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-123/best.pt",
+      "bytes": 37708062,
+      "sha256": "1dd839aed8a9f642946e763bce5558c0eafef5fc2d8367debab953ac50552773"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-123/last.pt",
+      "bytes": 37713822,
+      "sha256": "f3ed8034cc15f16b64ce7f4c9a441978502ecc998002d397779c2793800bcf19"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-2026/best.pt",
+      "bytes": 37709726,
+      "sha256": "4d84f543e15e805183f508146ba6db7438d883b4dcb39efbd3d06237ce8daef6"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-2026/last.pt",
+      "bytes": 37715486,
+      "sha256": "dd1ce3ad03cb75e158a081688deb29a16f002fd9f2a61774e56d93c174a50f49"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-42/best.pt",
+      "bytes": 37699678,
+      "sha256": "b3d05876b2c702acfc381b21fbb7de07cca7989c6c7caf0dc89501aef3d1b6ae"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-42/last.pt",
+      "bytes": 37705374,
+      "sha256": "86f627b6fe903645dc07998d610d9b3598ac0c1e11df0380575ec13b80927d80"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/diagnostic-overfit20/best.pt",
+      "bytes": 37850654,
+      "sha256": "8210886cbf8e208b415071aa378ddd23feb4fb0b9a4b576385a65ed312940563"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/runs/diagnostic-overfit20/last.pt",
+      "bytes": 37917278,
+      "sha256": "6585d59a247bf68094faa4e1f7a972a1810024f1ab583dc893f35e08151d8b55"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-benchmark-v1/smoke/checkpoint.pt",
+      "bytes": 37689054,
+      "sha256": "f71a6826167aa94e90f6540436c45dc2dcf4625f32281f68bb203b28f12ddb7f"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/word49-semantic-official-v1/runs/bilstm-t45-seed42/best.pt",
+      "bytes": 38610321,
+      "sha256": "eed53965cf6edfb6b27eccafe297c2d6b4c5876c3c24ac4fc0edc4a417c0d048"
+    },
+    {
+      "path": "/home/modeep/aaa/sms_server/ai/artifacts/word49-semantic-official-v1/runs/bilstm-t45-seed42/last.pt",
+      "bytes": 38610321,
+      "sha256": "e8dc29bf53f11346fadc33132d77ec3e2c7eb1295b7284b3d259f06884d55fa0"
+    }
+  ]
+}
