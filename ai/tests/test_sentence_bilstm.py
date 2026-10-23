@@ -200,3 +200,17 @@ def test_archive_reader_streams_without_extracting_json(tmp_path):
     samples = list(archive_samples(archive_path, {item["sample_id"]}, 100))
     assert len(samples) == 1 and sorted(samples[0][1]) == list(range(4))
     assert not list(tmp_path.rglob("*_keypoints.json"))
+
+
+def test_dense_cpu_directions_match_packed_logits_and_gradients():
+    first = CTCSignRecognizer('bilstm', MODEL_ARGS, 2).eval()
+    second = CTCSignRecognizer('bilstm', {**MODEL_ARGS, 'sentence_cpu_backend': 'dense-directions-v1'}, 2).eval()
+    second.load_state_dict(first.state_dict())
+    features = torch.randn(3, 11, 465)
+    mask = torch.arange(11)[None] < torch.tensor([3, 7, 11])[:, None]
+    a, b = first(features, mask), second(features, mask)
+    torch.testing.assert_close(a, b, atol=2e-6, rtol=2e-5)
+    a.square().sum().backward(); b.square().sum().backward()
+    for (name, p), (_, q) in zip(first.named_parameters(), second.named_parameters()):
+        if p.grad is not None:
+            torch.testing.assert_close(p.grad, q.grad, atol=2e-5, rtol=3e-4)

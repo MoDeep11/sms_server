@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import re
+import os
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -39,8 +40,19 @@ def index_sources(root: Path | None, *, videos: bool = False) -> dict[str, Path]
         return result
     if not root.is_dir():
         raise FileNotFoundError(root)
-    pattern = "NIA_SL_SEN*.mp4" if videos else "NIA_SL_SEN*"
-    for path in root.rglob(pattern):
+    def candidates():
+        if videos:
+            yield from root.rglob("NIA_SL_SEN*.mp4")
+            return
+        for directory, children, _ in os.walk(root):
+            matches = [name for name in children if name.startswith("NIA_SL_SEN")]
+            for name in matches:
+                yield Path(directory) / name
+            # Matching clip directories contain millions of frame JSONs; their
+            # names suffice for this index. Do not traverse the frame files.
+            children[:] = [name for name in children if name not in matches]
+
+    for path in candidates():
         if (videos and not path.is_file()) or (not videos and not path.is_dir()):
             continue
         sen, signer, angle = sample_identity(path.name)

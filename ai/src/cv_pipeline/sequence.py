@@ -230,7 +230,7 @@ def ctc_required_frames(glosses: list[str]) -> int:
 class SentenceFeatureDataset(Dataset[dict[str, Any]]):
     def __init__(self, manifest: Path, split: str, gloss_to_id: dict[str, int], *,
                  allow_oov: bool = False, allow_legacy_features: bool = False,
-                 require_ctc_alignment: bool = True) -> None:
+                 require_ctc_alignment: bool = True, cache_features: bool = False) -> None:
         self.manifest = manifest
         self.records = [record for record in read_sentence_manifest(manifest) if record["split"] == split]
         self.gloss_to_id = gloss_to_id
@@ -245,6 +245,8 @@ class SentenceFeatureDataset(Dataset[dict[str, Any]]):
         self.allow_oov = allow_oov
         self.allow_legacy_features = allow_legacy_features
         self.require_ctc_alignment = require_ctc_alignment
+        self.cache_features = cache_features
+        self._cache: dict[int, dict[str, Any]] = {}
         if not self.records:
             raise ValueError(f"no sentence samples for split={split}")
 
@@ -252,6 +254,8 @@ class SentenceFeatureDataset(Dataset[dict[str, Any]]):
         return len(self.records)
 
     def __getitem__(self, index: int) -> dict[str, Any]:
+        if index in self._cache:
+            return self._cache[index]
         from .canonical_schema import FEATURE_VERSION, SCHEMA_VERSION
 
         record = self.records[index]
@@ -287,13 +291,16 @@ class SentenceFeatureDataset(Dataset[dict[str, Any]]):
         targets = torch.tensor([] if unknown else [self.gloss_to_id[g] for g in glosses], dtype=torch.long)
         if self.require_ctc_alignment and not unknown and length < ctc_required_frames(glosses):
             raise ValueError(f"{record['sample_id']}: CTC alignment needs extra blank frames between repeated glosses")
-        return {
+        sample = {
             "features": torch.from_numpy(features.copy()), "frame_mask": torch.from_numpy(frame_mask),
             "targets": targets, "glosses": glosses, "sample_id": record["sample_id"],
             "korean_text": record.get("korean_text"), "signer_id": record["signer_id"],
             "angle": record.get("angle", "unknown"), "oov": unknown,
             "feature_source": receipt["feature_source"] if receipt else "legacy",
         }
+        if self.cache_features:
+            self._cache[index] = sample
+        return sample
 
 
 def collate_sentences(samples: list[dict[str, Any]]) -> dict[str, Any]:
@@ -346,8 +353,7 @@ class CTCSignRecognizer(nn.Module):
     def load_isolated_encoder(self, checkpoint: dict[str, Any]) -> list[str]:
         if str(checkpoint.get("model_name") or "bilstm") != self.model_name:
             raise ValueError("isolated checkpoint architecture differs from sentence model")
-        pretrained = load_model_from_checkpoint(checkpoint)
-        source = dict(pretrained.state_dict())
+        source = checkpoint["model_state"]
         target = self.backbone.state_dict()
         required = {key for key in target if not key.startswith(("head.", "attention.", "pool."))}
         incompatible = [key for key in required if key not in source or target[key].shape != source[key].shape]

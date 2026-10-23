@@ -18,6 +18,7 @@ from .sequence import (
 )
 from .sentence_runtime import check_official_signers, load_sentence_checkpoint, resolve_device, write_json
 from .sequence import read_sentence_manifest
+from .sentence_metrics import quality_scopes, METRIC_VERSION, BENCHMARK_CONTRACT
 
 
 def score_rows(rows: list[dict]) -> dict:
@@ -139,6 +140,8 @@ def main() -> None:
         "checkpoint_sha256": file_sha256(args.checkpoint), "manifest_sha256": file_sha256(args.manifest),
         "provenance": checkpoint["provenance"],
         "protocol_sha256": file_sha256(args.protocol) if args.protocol else None,
+        "benchmark_contract": BENCHMARK_CONTRACT, "metric_version": METRIC_VERSION,
+        "quality_scopes": quality_scopes(rows, [id_to_gloss[i] for i in sorted(id_to_gloss)]),
         "latency": {"batch_p50_ms": float(np.percentile(latencies, 50)),
                     "batch_p95_ms": float(np.percentile(latencies, 95)), "max_frames": maximum_t,
                     "includes": "device transfer + forward + CTC decode; excludes feature extraction/loading; no warmup",
@@ -149,6 +152,12 @@ def main() -> None:
     (args.output / "predictions.jsonl").write_text(
         "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
     metrics["predictions_sha256"] = file_sha256(args.output / "predictions.jsonl")
+    import csv
+    for scope, quality in metrics["quality_scopes"].items():
+        with (args.output / f"{scope}-per-gloss.csv").open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=["gloss", "tp", "fp", "fn", "support", "predicted", "precision", "recall", "f1"])
+            writer.writeheader()
+            writer.writerows({"gloss": gloss, **values} for gloss, values in quality["per_gloss"].items())
     write_json(args.output / "metrics.json", metrics)
     print(json.dumps(metrics, ensure_ascii=False))
 

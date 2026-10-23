@@ -371,3 +371,7 @@ export는 TorchScript이며 ONNX 산출물이 아니다. 입력은 float32 `[B,T
 - [ ] `BiLSTM!!!.md` 또는 새 결과 보고서에 실제 run 경로·설정·hash·실패 사례·실행일 추가.
 
 현 시점에는 위 실행 항목을 완료한 것으로 표시하지 않는다. 새 문장 모델의 학습된 가중치와 성능 검증은 다음 작업이다.
+
+## 2026-10-23 실제 학습 실행 이력
+
+새 50개 어휘로 정리된 다운로드 자료와 `bench_marking!!!.md`의 공통 계약에 맞춰 별도 `sentence-benchmark-v1` 실험을 시작했다. 위 318개 계획/미실행 기록과 구분한다. 현재 진행 상태·실측 결과는 [BiLSTM_training_benchmark.md](/home/modeep/aaa/sms_server/BiLSTM_training_benchmark.md)와 해당 실험의 `protocol/status.json`을 확인한다. 기존 49/50 단어 모델은 별도 경로·해시 기록·주요 best.pt 복사본으로 보존했다.

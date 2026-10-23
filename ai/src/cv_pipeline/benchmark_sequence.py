@@ -23,7 +23,7 @@ def summarize(run_dirs: list[Path]) -> list[dict[str, object]]:
             raise ValueError("runs need completed validation history and content provenance")
         if config.get("diagnostic_samples"):
             raise ValueError("diagnostic overfit runs are not validation benchmarks")
-        best = min(history, key=lambda row: float(row["val_wer"]))
+        best = min(history, key=lambda row: (float(row.get("val_multi_wer") if row.get("val_multi_wer") is not None else row["val_wer"]), float(row["val_wer"]), int(row["epoch"])))
         stage = "encoder_warm_start" if config.get("transfer") else "scratch"
         identity = (config["model"], stage, int(config["seed"]))
         if identity in identities:
@@ -31,7 +31,7 @@ def summarize(run_dirs: list[Path]) -> list[dict[str, object]]:
         identities.add(identity)
         contract = {key: config[key] for key in (
             "provenance", "feature_sets", "decoder", "epochs", "batch_size", "lr", "weight_decay",
-            "early_stopping", "model_args", "deterministic",
+            "early_stopping", "model_args", "deterministic", "selection_policy",
         )}
         if common_contract is not None and contract != common_contract:
             raise ValueError("run content, decoder, architecture or learning budget differs")

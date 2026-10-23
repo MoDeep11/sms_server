@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+import time
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from .sentence_runtime import (
     LengthBucketBatchSampler, capture_rng, check_official_signers, environment,
     initialize_encoder, preflight, resolve_device, restore_rng, write_json,
 )
+from .sentence_metrics import aligned_quality
 
 
 def seed_everything(seed: int) -> None:
@@ -52,7 +54,14 @@ def evaluate_sequence_model(model, loader, device, id_to_gloss) -> dict:
         losses += float(ctc_loss(logits, batch, device).sum())
         references.extend(batch["glosses"])
         hypotheses.extend(greedy_ctc_decode(logits, batch["input_lengths"], id_to_gloss))
-    return {"loss": losses / len(references), **sequence_metrics(references, hypotheses)}
+    multi = [i for i, ref in enumerate(references) if len(ref) >= 2]
+    vocabulary = [id_to_gloss[i] for i in sorted(id_to_gloss)]
+    quality = aligned_quality(references, hypotheses, vocabulary)
+    multi_quality = aligned_quality([references[i] for i in multi], [hypotheses[i] for i in multi], vocabulary)
+    return {"loss": losses / len(references), **sequence_metrics(references, hypotheses),
+            "multi_wer": multi_quality["wer"],
+            "aligned_token_macro_f1_ref_supported": quality["aligned_token_macro_f1_ref_supported"],
+            "multi_aligned_token_macro_f1_ref_supported": multi_quality["aligned_token_macro_f1_ref_supported"]}
 
 
 def main() -> None:
@@ -64,11 +73,13 @@ def main() -> None:
     parser.add_argument("--hidden-size", type=int, default=256)
     parser.add_argument("--num-layers", type=int, default=2)
     parser.add_argument("--dropout", type=float, default=0.3)
+    parser.add_argument("--cpu-backend", choices=("packed", "dense-directions-v1"), default="packed")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--workers", type=int, default=0)
+    parser.add_argument("--cache-features", action="store_true", help="keep verified feature tensors in RAM after preflight")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--early-stopping", type=int, default=10)
     parser.add_argument("--init-isolated-checkpoint", type=Path)
@@ -95,12 +106,12 @@ def main() -> None:
     records = read_sentence_manifest(args.manifest)
     check_official_signers(records)
     provenance = sentence_provenance(args.manifest, gloss_to_id)
-    train_set = SentenceFeatureDataset(args.manifest, "train", gloss_to_id)
+    train_set = SentenceFeatureDataset(args.manifest, "train", gloss_to_id, cache_features=args.cache_features)
     if args.diagnostic_samples:
         train_set.records = train_set.records[:args.diagnostic_samples]
         val_set = train_set
     else:
-        val_set = SentenceFeatureDataset(args.manifest, "val", gloss_to_id)
+        val_set = SentenceFeatureDataset(args.manifest, "val", gloss_to_id, cache_features=args.cache_features)
     train_info, val_info = preflight(train_set), preflight(val_set)
     absent = sorted(set(gloss_to_id) - set(train_info["gloss_support"]))
     if absent and not args.diagnostic_samples:
@@ -116,7 +127,7 @@ def main() -> None:
     seed_everything(args.seed)
     device = resolve_device(args.device)
     model_args = {"input_size": 465, "hidden_size": args.hidden_size, "num_layers": args.num_layers,
-                  "dropout": args.dropout, "bidirectional": True}
+                  "dropout": args.dropout, "bidirectional": True, "sentence_cpu_backend": args.cpu_backend}
     model = CTCSignRecognizer("bilstm", model_args, len(gloss_to_id)).to(device)
     transfer = initialize_encoder(model, args.init_isolated_checkpoint) if args.init_isolated_checkpoint else None
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=args.weight_decay)
@@ -125,6 +136,7 @@ def main() -> None:
     val_loader = DataLoader(val_set, batch_size=args.batch_size, num_workers=args.workers, collate_fn=collate_sentences)
     config = {key: str(value.resolve()) if isinstance(value, Path) else value for key, value in vars(args).items()}
     config.update(model_args=model_args, task=TASK, pipeline_version=SENTENCE_PIPELINE_VERSION,
+                  selection_policy="multi_gloss_val_wer_then_all_val_wer_then_earlier_epoch-v1",
                   provenance=provenance, decoder={"name": "greedy", "blank_id": 0},
                   parameter_count=sum(p.numel() for p in model.parameters()), device_resolved=str(device),
                   feature_sets={s: data_info[s]["feature_set_sha256"] for s in ("train", "val")})
@@ -154,6 +166,7 @@ def main() -> None:
     write_json(args.output / "data-audit.json", data_info)
     write_json(args.output / "gloss-to-id.json", gloss_to_id)
     for epoch in range(start_epoch, args.epochs + 1):
+        epoch_started = time.perf_counter()
         train_batches.epoch = epoch
         frozen = bool(transfer and epoch <= args.freeze_encoder_epochs)
         for parameter in model.encoder_parameters():
@@ -169,14 +182,20 @@ def main() -> None:
             optimizer.step()
             loss_total += float(per_sample_loss.detach().sum())
             seen += len(batch["sample_ids"])
+            if batches_done := (seen // args.batch_size):
+                if batches_done % 100 == 0:
+                    print(json.dumps({"epoch": epoch, "seen_samples": seen, "elapsed_seconds": time.perf_counter()-epoch_started}), flush=True)
         validation = evaluate_sequence_model(model, val_loader, device, id_to_gloss)
         metrics = {"epoch": epoch, "train_loss": loss_total / seen,
                    **{"val_" + k: v for k, v in validation.items()}, "encoder_frozen": int(frozen),
                    "invalid_alignments": 0, "nonfinite_batches": 0,
+                   "epoch_seconds": time.perf_counter() - epoch_started,
                    "evaluation_partition": "train_subset_diagnostic" if args.diagnostic_samples else "val"}
         history.append(metrics)
-        improved = float(validation["wer"]) < best_wer - 1e-8
-        best_wer, stale_epochs = (float(validation["wer"]), 0) if improved else (best_wer, stale_epochs + 1)
+        selection_key = (float(validation["multi_wer"] if validation["multi_wer"] is not None else validation["wer"]), float(validation["wer"]), epoch)
+        previous_best = min(((float(r["val_multi_wer"] if r["val_multi_wer"] is not None else r["val_wer"]), float(r["val_wer"]), int(r["epoch"])) for r in history[:-1]), default=(float("inf"), float("inf"), 0))
+        improved = selection_key < previous_best
+        best_wer, stale_epochs = (selection_key[0], 0) if improved else (best_wer, stale_epochs + 1)
         checkpoint = {"epoch": epoch, "model_name": "bilstm", "model_args": model_args,
                       "model_state": model.state_dict(), "gloss_to_id": gloss_to_id,
                       "task": TASK, "pipeline_version": SENTENCE_PIPELINE_VERSION,

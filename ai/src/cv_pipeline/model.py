@@ -37,9 +37,11 @@ class GlossLSTM(nn.Module):
         num_layers: int = 2,
         dropout: float = 0.3,
         bidirectional: bool = True,
+        sentence_cpu_backend: str = "packed",
     ) -> None:
         super().__init__()
         self.output_size = hidden_size * (2 if bidirectional else 1)
+        self.sentence_cpu_backend = sentence_cpu_backend
         self.input_norm = nn.LayerNorm(input_size)
         self.lstm = nn.LSTM(
             input_size,
@@ -72,6 +74,31 @@ class GlossLSTM(nn.Module):
         expected = torch.arange(x.shape[1], device=x.device)[None, :] < lengths[:, None]
         if mask.shape != x.shape[:2] or (lengths < 1).any() or not torch.equal(mask, expected):
             raise ValueError("sentence masks must contain a nonempty prefix followed by padding")
+        if self.sentence_cpu_backend == "dense-directions-v1" and x.device.type == "cpu":
+            # CPU packed LSTM bypasses oneDNN. Run each direction over its own
+            # valid prefix instead: forward padding follows the valid frames;
+            # reverse padding also follows the reversed valid frames. No padded
+            # step can influence any valid hidden state in either direction.
+            encoded = self.input_norm(x)
+            positions = torch.arange(x.shape[1], device=x.device)[None, :].expand(x.shape[0], -1)
+            reverse_order = torch.where(mask, lengths[:, None] - 1 - positions, positions)
+            for layer in range(self.lstm.num_layers):
+                directions = []
+                for backward in (False, True) if self.lstm.bidirectional else (False,):
+                    values = encoded.gather(1, reverse_order[..., None].expand_as(encoded)) if backward else encoded
+                    suffix = f"_l{layer}" + ("_reverse" if backward else "")
+                    weights = [getattr(self.lstm, name + suffix) for name in ("weight_ih", "weight_hh", "bias_ih", "bias_hh")]
+                    state = values.new_zeros(1, values.shape[0], self.lstm.hidden_size)
+                    # Same ATen entry point used by torch.nn.LSTM.forward.
+                    result, _, _ = torch._VF.lstm(values.contiguous(), (state, state.clone()), weights,
+                                                   True, 1, 0.0, self.training, False, True)
+                    if backward:
+                        result = result.gather(1, reverse_order[..., None].expand_as(result))
+                    directions.append(result)
+                encoded = torch.cat(directions, -1) * mask[..., None]
+                if layer + 1 < self.lstm.num_layers:
+                    encoded = torch.nn.functional.dropout(encoded, self.lstm.dropout, self.training)
+            return encoded
         packed = pack_padded_sequence(self.input_norm(x), lengths.cpu(), batch_first=True, enforce_sorted=False)
         encoded, _ = self.lstm(packed)
         return pad_packed_sequence(encoded, batch_first=True, total_length=x.shape[1])[0]
