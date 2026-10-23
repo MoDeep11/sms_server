@@ -54,7 +54,7 @@ class SentenceTCNExport(nn.Module):
 
 
 def inference_wrapper(model: nn.Module) -> nn.Module:
-    if model.model_name == "tcn":
+    if model.model_name in ("tcn", "stgcn"):
         return SentenceTCNExport(model)
     if model.model_name == "bilstm":
         return PackedBiLSTMExport(model)

@@ -336,7 +336,11 @@ class CTCSignRecognizer(nn.Module):
         self.model_name = model_name
         self.model_args = dict(model_args)
         self.sentence_tcn = model_name == "tcn" and model_args.get("model_contract_version") == "sentence-tcn-ctc-v1"
-        if self.sentence_tcn:
+        self.sentence_stgcn = model_name == "stgcn" and model_args.get("model_contract_version") == "sms-stgcn-ctc-v1"
+        if self.sentence_stgcn:
+            from .sentence_stgcn import SentenceSTGCNEncoder
+            self.backbone = SentenceSTGCNEncoder(**model_args)
+        elif self.sentence_tcn:
             from .sentence_tcn import SentenceTCNEncoder
             self.backbone = SentenceTCNEncoder(**model_args)
         else:
@@ -349,7 +353,7 @@ class CTCSignRecognizer(nn.Module):
             parameter.requires_grad_(id(parameter) in encoder_ids)
 
     def forward(self, features: torch.Tensor, frame_mask: torch.Tensor) -> torch.Tensor:
-        encoder = self.backbone.encode_sequence if self.model_name == "bilstm" or self.sentence_tcn else self.backbone.encode
+        encoder = self.backbone.encode_sequence if self.model_name == "bilstm" or self.sentence_tcn or self.sentence_stgcn else self.backbone.encode
         return self.ctc_head(encoder(features, frame_mask))
 
     def encoder_parameters(self):

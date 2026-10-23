@@ -36,6 +36,8 @@ def main():
     with torch.inference_mode():
         for lengths in [torch.tensor([7]),torch.tensor([11,5]),torch.tensor([31,9,17])]:
             x=torch.randn(len(lengths),int(lengths.max()),465,generator=generator)
+            if ckpt['model_name'] == 'stgcn':
+                x[:,:,296:370] = torch.randint(0, 2, x[:,:,296:370].shape, generator=generator).float()
             mask=torch.arange(x.shape[1])[None,:]<lengths[:,None]
             original=model(x,mask);exported=scripted(x,lengths)
             torch.testing.assert_close(original,exported,atol=3e-6,rtol=3e-5)
@@ -61,6 +63,8 @@ def main():
     sources = ('preprocess.py','canonical_schema.py','sequence.py','model.py')
     if ckpt['model_name'] == 'tcn':
         sources += ('sentence_tcn.py',)
+    if ckpt['model_name'] == 'stgcn':
+        sources += ('sentence_stgcn.py',)
     for name in sources:
         (a.output/name).write_bytes(Path(__file__).with_name(name).read_bytes())
     required=[export_path,a.output/'vocabulary.json',a.output/'runtime.json']+[a.output/name for name in sources]

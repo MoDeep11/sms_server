@@ -69,7 +69,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--vocabulary", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--model", choices=("bilstm", "tcn"), default="bilstm")
+    parser.add_argument("--model", choices=("bilstm", "tcn", "stgcn"), default="bilstm")
     parser.add_argument("--hidden-size", type=int, default=256)
     parser.add_argument("--num-layers", type=int, default=2)
     parser.add_argument("--dropout", type=float, default=0.3)
@@ -78,6 +78,13 @@ def main() -> None:
     parser.add_argument("--tcn-dilations", nargs="+", type=int)
     parser.add_argument("--tcn-mode", choices=("noncausal", "causal"), default="noncausal")
     parser.add_argument("--tcn-norm", choices=("layernorm",), default="layernorm")
+    parser.add_argument("--stgcn-node-width", type=int, default=64)
+    parser.add_argument("--stgcn-blocks", type=int, default=4)
+    parser.add_argument("--stgcn-kernel-size", type=int, default=9)
+    parser.add_argument("--stgcn-dilations", nargs="+", type=int, default=[1, 2, 4, 8])
+    parser.add_argument("--stgcn-global-width", type=int, default=128)
+    parser.add_argument("--stgcn-fusion-width", type=int, default=256)
+    parser.add_argument("--stgcn-graph-mode", choices=("physical", "self-only"), default="physical")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=3e-4)
@@ -93,6 +100,8 @@ def main() -> None:
     parser.add_argument("--preflight-only", action="store_true", help="check train/val inputs without model construction or training")
     parser.add_argument("--diagnostic-samples", type=int, default=0,
                         help="overfit this many train samples; score on the same subset; checkpoint cannot be used for final test")
+    parser.add_argument("--diagnostic-target-wer", type=float,
+                        help="stop a diagnostic-only run after attaining this train WER")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     args = parser.parse_args()
     if (min(args.epochs, args.batch_size, args.hidden_size, args.num_layers, args.early_stopping) < 1
@@ -104,6 +113,8 @@ def main() -> None:
         parser.error("freezing an untrained scratch encoder is not supported")
     if args.resume and args.init_isolated_checkpoint:
         parser.error("--resume and --init-isolated-checkpoint are mutually exclusive")
+    if args.diagnostic_target_wer is not None and (not args.diagnostic_samples or not 0 <= args.diagnostic_target_wer <= 1):
+        parser.error("diagnostic target WER requires a diagnostic subset and a value in [0,1]")
     if args.model == "tcn":
         if args.init_isolated_checkpoint or args.freeze_encoder_epochs:
             parser.error("sentence TCN starts from scratch; isolated TCN has a different encoder contract")
@@ -113,6 +124,13 @@ def main() -> None:
             parser.error("TCN kernel must be positive and odd")
         if args.tcn_dilations is not None and (len(args.tcn_dilations) != args.num_layers or min(args.tcn_dilations) < 1):
             parser.error("one positive dilation per TCN block is required")
+    if args.model == "stgcn":
+        if args.init_isolated_checkpoint or args.freeze_encoder_epochs or args.cpu_backend != "packed":
+            parser.error("sentence ST-GCN uses a new scratch encoder; no BiLSTM backend or isolated warm-start")
+        if (min(args.stgcn_node_width, args.stgcn_blocks, args.stgcn_global_width, args.stgcn_fusion_width) < 1
+                or args.stgcn_kernel_size < 1 or args.stgcn_kernel_size % 2 == 0
+                or len(args.stgcn_dilations) != args.stgcn_blocks or min(args.stgcn_dilations) < 1):
+            parser.error("invalid ST-GCN dimensions/kernel/dilations")
     if args.output.exists() and any(args.output.iterdir()) and not args.resume:
         raise FileExistsError("use a new output directory, or explicitly --resume its last.pt")
     gloss_to_id, id_to_gloss = read_gloss_vocabulary(args.vocabulary)
@@ -148,6 +166,14 @@ def main() -> None:
                       "dilations": args.tcn_dilations or [2 ** i for i in range(args.num_layers)],
                       "mode": args.tcn_mode, "norm": args.tcn_norm,
                       "model_contract_version": MODEL_CONTRACT_VERSION}
+    if args.model == "stgcn":
+        from .sentence_stgcn import MODEL_CONTRACT_VERSION, canonical_graph, graph_digest
+        model_args = {"input_size": 465, "node_width": args.stgcn_node_width,
+                      "num_layers": args.stgcn_blocks, "dropout": args.dropout,
+                      "kernel_size": args.stgcn_kernel_size, "dilations": args.stgcn_dilations,
+                      "global_width": args.stgcn_global_width, "fusion_width": args.stgcn_fusion_width,
+                      "graph_sha256": graph_digest(canonical_graph()), "graph_mode": args.stgcn_graph_mode,
+                      "model_contract_version": MODEL_CONTRACT_VERSION}
     model = CTCSignRecognizer(args.model, model_args, len(gloss_to_id)).to(device)
     transfer = initialize_encoder(model, args.init_isolated_checkpoint) if args.init_isolated_checkpoint else None
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=args.weight_decay)
@@ -155,6 +181,12 @@ def main() -> None:
     train_loader = DataLoader(train_set, batch_sampler=train_batches, num_workers=args.workers, collate_fn=collate_sentences)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, num_workers=args.workers, collate_fn=collate_sentences)
     config = {key: str(value.resolve()) if isinstance(value, Path) else value for key, value in vars(args).items()}
+    if args.diagnostic_target_wer is None:
+        del config["diagnostic_target_wer"]
+    if args.model != "stgcn":
+        for key in list(config):
+            if key.startswith("stgcn_"):
+                del config[key]
     if args.model == "bilstm":
         # Preserve the configuration identity of existing BiLSTM resumes.
         for key in list(config):
@@ -182,8 +214,13 @@ def main() -> None:
         history, best_wer, stale_epochs = state["history"], state["best_wer"], state["stale_epochs"]
         transfer, start_epoch = state["transfer"], int(state["epoch"]) + 1
         restore_rng(state["rng_state"])
-        if stale_epochs >= args.early_stopping or start_epoch > args.epochs:
-            raise ValueError("run already reached its stopping condition; use a separate run for a new experiment")
+        diagnostic_complete = (args.diagnostic_target_wer is not None
+                               and min(r["val_wer"] for r in history) <= args.diagnostic_target_wer)
+        if stale_epochs >= args.early_stopping or start_epoch > args.epochs or diagnostic_complete:
+            # A process can finish saving its last epoch before the campaign
+            # publishes the stage receipt. Resuming that completed run is safe.
+            print(json.dumps({"status": "already_completed", "epoch": state["epoch"]}), flush=True)
+            return
     config["transfer"] = transfer
     args.output.mkdir(parents=True, exist_ok=True)
     write_json(args.output / "config.json", config)
@@ -234,6 +271,8 @@ def main() -> None:
             temporary.replace(args.output / name)
         write_json(args.output / "history.json", history)
         print(json.dumps(metrics), flush=True)
+        if args.diagnostic_target_wer is not None and validation["wer"] <= args.diagnostic_target_wer:
+            break
         if stale_epochs >= args.early_stopping:
             break
 

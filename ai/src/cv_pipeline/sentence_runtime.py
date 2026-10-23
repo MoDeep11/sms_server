@@ -116,14 +116,18 @@ def load_sentence_checkpoint(path: Path, device: torch.device) -> tuple[CTCSignR
     name = checkpoint.get("model_name")
     from .sentence_tcn import MODEL_CONTRACT_VERSION
     supported = ((name == "bilstm" and checkpoint["model_args"].get("bidirectional"))
-                 or (name == "tcn" and checkpoint["model_args"].get("model_contract_version") == MODEL_CONTRACT_VERSION))
+                 or (name == "tcn" and checkpoint["model_args"].get("model_contract_version") == MODEL_CONTRACT_VERSION)
+                 or (name == "stgcn" and checkpoint["model_args"].get("model_contract_version") == "sms-stgcn-ctc-v1"))
     if checkpoint.get("task") != TASK or checkpoint.get("pipeline_version") != SENTENCE_PIPELINE_VERSION or not supported:
-        raise ValueError("expected a compatible sentence BiLSTM or versioned TCN checkpoint")
+        raise ValueError("expected a compatible sentence BiLSTM, versioned TCN or ST-GCN checkpoint")
     vocabulary = checkpoint["gloss_to_id"]
     if sorted(vocabulary.values()) != list(range(1, len(vocabulary) + 1)):
         raise ValueError("checkpoint gloss IDs must be contiguous from 1 (blank=0)")
     model = CTCSignRecognizer(name, checkpoint["model_args"], len(vocabulary))
+    expected_graph = model.backbone.neighbor.clone() if name == "stgcn" else None
     model.load_state_dict(checkpoint["model_state"], strict=True)
+    if expected_graph is not None and not torch.equal(model.backbone.neighbor, expected_graph):
+        raise ValueError("checkpoint graph buffer differs from its declared graph contract")
     return model.to(device).eval(), checkpoint
 
 

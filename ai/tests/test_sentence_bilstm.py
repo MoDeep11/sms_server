@@ -216,7 +216,7 @@ def test_dense_cpu_directions_match_packed_logits_and_gradients():
             torch.testing.assert_close(p.grad, q.grad, atol=2e-5, rtol=3e-4)
 
 
-@pytest.mark.parametrize("architecture", ["bilstm", "tcn"])
+@pytest.mark.parametrize("architecture", ["bilstm", "tcn", "stgcn"])
 def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch, architecture):
     import sys
     from cv_pipeline import train_sequence
@@ -226,9 +226,13 @@ def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch, arch
     vocabulary=tmp_path/'labels.txt';vocabulary.write_text('나\n병원\n',encoding='utf-8')
     baseline=tmp_path/'baseline';resumed=tmp_path/'resumed'
     def arguments(output):
-        return ['train_sequence','--manifest',str(manifest),'--vocabulary',str(vocabulary),
+        values = ['train_sequence','--manifest',str(manifest),'--vocabulary',str(vocabulary),
                 '--output',str(output),'--hidden-size','8','--num-layers','2','--batch-size','1',
                 '--epochs','2','--early-stopping','5','--seed','42','--device','cpu','--model',architecture]
+        if architecture == 'stgcn':
+            values += ['--stgcn-node-width','8','--stgcn-blocks','2','--stgcn-kernel-size','3',
+                       '--stgcn-dilations','1','2','--stgcn-global-width','8','--stgcn-fusion-width','16']
+        return values
     monkeypatch.setattr(sys,'argv',arguments(baseline));train_sequence.main()
     original_save=torch.save
     def interrupted_save(state,path):
@@ -251,7 +255,8 @@ def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch, arch
         torch.testing.assert_close(value,second['model_state'][key],atol=0,rtol=0)
 
 
-def test_qa_failure_is_retained_in_test_scoring_without_model_inference(tmp_path, monkeypatch):
+@pytest.mark.parametrize("architecture", ["bilstm", "stgcn"])
+def test_qa_failure_is_retained_in_test_scoring_without_model_inference(tmp_path, monkeypatch, architecture):
     import sys
     from cv_pipeline import evaluate_sequence
     from cv_pipeline.sequence import TASK
@@ -264,10 +269,13 @@ def test_qa_failure_is_retained_in_test_scoring_without_model_inference(tmp_path
     qa.write_text(json.dumps({'manifest_sha256':file_sha256(manifest),'rejections':[{
         'sample_id':bad['sample_id'],'annotation_sha256':bad['annotation_sha256'],'frames':1,
         'reason':'abnormal_fps','source_file_sha256':{source.name:file_sha256(source)}}]}))
-    model=CTCSignRecognizer('bilstm',MODEL_ARGS,len(VOCAB))
+    model_args = MODEL_ARGS if architecture == 'bilstm' else {
+        'model_contract_version':'sms-stgcn-ctc-v1','node_width':8,'num_layers':2,
+        'kernel_size':3,'dilations':[1,2],'global_width':8,'fusion_width':16,'dropout':0.0}
+    model=CTCSignRecognizer(architecture,model_args,len(VOCAB))
     checkpoint=tmp_path/'checkpoint.pt'
-    torch.save({'task':TASK,'pipeline_version':SENTENCE_PIPELINE_VERSION,'model_name':'bilstm',
-        'model_args':MODEL_ARGS,'model_state':model.state_dict(),'gloss_to_id':VOCAB,
+    torch.save({'task':TASK,'pipeline_version':SENTENCE_PIPELINE_VERSION,'model_name':architecture,
+        'model_args':model_args,'model_state':model.state_dict(),'gloss_to_id':VOCAB,
         'provenance':sentence_provenance(manifest,VOCAB),'config':{'diagnostic_samples':0}},checkpoint)
     protocol=tmp_path/'protocol.json'
     protocol.write_text(json.dumps({'frozen':True,'task':TASK,'checkpoint_sha256':file_sha256(checkpoint),
