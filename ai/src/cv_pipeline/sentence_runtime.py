@@ -113,13 +113,16 @@ def environment() -> dict[str, Any]:
 
 def load_sentence_checkpoint(path: Path, device: torch.device) -> tuple[CTCSignRecognizer, dict[str, Any]]:
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
-    if (checkpoint.get("task") != TASK or checkpoint.get("pipeline_version") != SENTENCE_PIPELINE_VERSION
-            or checkpoint.get("model_name") != "bilstm" or not checkpoint["model_args"].get("bidirectional")):
-        raise ValueError("expected a sentence-bilstm-ctc-v2 bidirectional BiLSTM checkpoint")
+    name = checkpoint.get("model_name")
+    from .sentence_tcn import MODEL_CONTRACT_VERSION
+    supported = ((name == "bilstm" and checkpoint["model_args"].get("bidirectional"))
+                 or (name == "tcn" and checkpoint["model_args"].get("model_contract_version") == MODEL_CONTRACT_VERSION))
+    if checkpoint.get("task") != TASK or checkpoint.get("pipeline_version") != SENTENCE_PIPELINE_VERSION or not supported:
+        raise ValueError("expected a compatible sentence BiLSTM or versioned TCN checkpoint")
     vocabulary = checkpoint["gloss_to_id"]
     if sorted(vocabulary.values()) != list(range(1, len(vocabulary) + 1)):
         raise ValueError("checkpoint gloss IDs must be contiguous from 1 (blank=0)")
-    model = CTCSignRecognizer("bilstm", checkpoint["model_args"], len(vocabulary))
+    model = CTCSignRecognizer(name, checkpoint["model_args"], len(vocabulary))
     model.load_state_dict(checkpoint["model_state"], strict=True)
     return model.to(device).eval(), checkpoint
 

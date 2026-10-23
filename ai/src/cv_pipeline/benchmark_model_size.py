@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import torch
 from torch import nn
-from .export_sequence import PackedBiLSTMExport
+from .export_sequence import inference_wrapper
 from .sentence_runtime import load_sentence_checkpoint,write_json
 from .sequence import file_sha256,decode_glosses
 
@@ -28,7 +28,7 @@ def main():
     a=p.parse_args()
     if a.output.exists() and any(a.output.iterdir()):raise FileExistsError(a.output)
     model,ckpt=load_sentence_checkpoint(a.checkpoint,torch.device('cpu'))
-    active=PackedBiLSTMExport(model).eval()
+    active=inference_wrapper(model).eval()
     scripted=torch.jit.script(active)
     vocab={i:g for g,i in ckpt['gloss_to_id'].items()}
     generator=torch.Generator().manual_seed(773)
@@ -58,9 +58,12 @@ def main():
         'time_policy':'full-sentence-no-resample-prefix-padding-v1'})
     # Source files are part of the package, so preprocessing/decoder behavior
     # can be reproduced; Torch/NumPy installation size is outside this boundary.
-    for name in ('preprocess.py','canonical_schema.py','sequence.py','model.py'):
+    sources = ('preprocess.py','canonical_schema.py','sequence.py','model.py')
+    if ckpt['model_name'] == 'tcn':
+        sources += ('sentence_tcn.py',)
+    for name in sources:
         (a.output/name).write_bytes(Path(__file__).with_name(name).read_bytes())
-    required=[export_path,a.output/'vocabulary.json',a.output/'runtime.json']+[a.output/name for name in ('preprocess.py','canonical_schema.py','sequence.py','model.py')]
+    required=[export_path,a.output/'vocabulary.json',a.output/'runtime.json']+[a.output/name for name in sources]
     files=[{'path':str(path.resolve()),'bytes':path.stat().st_size,'sha256':file_sha256(path),'deployment_required':path in required} for path in required+[a.output/'inference-weights.pt']]
     result={**tensor_counts(model,active),'status':'completed','checkpoint_sha256':file_sha256(a.checkpoint),
             'trainable_state':'loaded end-of-run wrapper; no temporary encoder freeze',

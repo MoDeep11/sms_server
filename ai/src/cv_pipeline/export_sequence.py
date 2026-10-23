@@ -38,6 +38,29 @@ class PackedBiLSTMExport(nn.Module):
         return self.ctc_head(padded)
 
 
+class SentenceTCNExport(nn.Module):
+    def __init__(self, model: nn.Module) -> None:
+        super().__init__()
+        self.encoder = copy.deepcopy(model.backbone)
+        self.ctc_head = copy.deepcopy(model.ctc_head)
+
+    def forward(self, features: torch.Tensor, lengths: torch.Tensor) -> torch.Tensor:
+        if lengths.dim() != 1 or lengths.dtype != torch.int64 or lengths.size(0) != features.size(0):
+            raise ValueError("expected int64 lengths [B]")
+        if bool(torch.any(lengths < 1)) or bool(torch.any(lengths > features.size(1))):
+            raise ValueError("invalid input lengths")
+        mask = torch.arange(features.size(1), device=features.device)[None, :] < lengths.to(features.device)[:, None]
+        return self.ctc_head(self.encoder(features, mask))
+
+
+def inference_wrapper(model: nn.Module) -> nn.Module:
+    if model.model_name == "tcn":
+        return SentenceTCNExport(model)
+    if model.model_name == "bilstm":
+        return PackedBiLSTMExport(model)
+    raise ValueError("unsupported sentence inference architecture")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, required=True)
@@ -46,7 +69,7 @@ def main() -> None:
     if args.output.exists() or args.output.with_suffix(".json").exists():
         raise FileExistsError("export output already exists")
     model, checkpoint = load_sentence_checkpoint(args.checkpoint, torch.device("cpu"))
-    exported = torch.jit.script(PackedBiLSTMExport(model).eval())
+    exported = torch.jit.script(inference_wrapper(model).eval())
     args.output.parent.mkdir(parents=True, exist_ok=True)
     exported.save(str(args.output))
     write_json(args.output.with_suffix(".json"), {

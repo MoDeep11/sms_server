@@ -69,11 +69,15 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--vocabulary", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--model", choices=("bilstm",), default="bilstm")
+    parser.add_argument("--model", choices=("bilstm", "tcn"), default="bilstm")
     parser.add_argument("--hidden-size", type=int, default=256)
     parser.add_argument("--num-layers", type=int, default=2)
     parser.add_argument("--dropout", type=float, default=0.3)
     parser.add_argument("--cpu-backend", choices=("packed", "dense-directions-v1"), default="packed")
+    parser.add_argument("--tcn-kernel-size", type=int, default=3)
+    parser.add_argument("--tcn-dilations", nargs="+", type=int)
+    parser.add_argument("--tcn-mode", choices=("noncausal", "causal"), default="noncausal")
+    parser.add_argument("--tcn-norm", choices=("layernorm",), default="layernorm")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=3e-4)
@@ -100,6 +104,15 @@ def main() -> None:
         parser.error("freezing an untrained scratch encoder is not supported")
     if args.resume and args.init_isolated_checkpoint:
         parser.error("--resume and --init-isolated-checkpoint are mutually exclusive")
+    if args.model == "tcn":
+        if args.init_isolated_checkpoint or args.freeze_encoder_epochs:
+            parser.error("sentence TCN starts from scratch; isolated TCN has a different encoder contract")
+        if args.cpu_backend != "packed":
+            parser.error("--cpu-backend is a BiLSTM-only setting")
+        if args.tcn_kernel_size < 1 or args.tcn_kernel_size % 2 == 0:
+            parser.error("TCN kernel must be positive and odd")
+        if args.tcn_dilations is not None and (len(args.tcn_dilations) != args.num_layers or min(args.tcn_dilations) < 1):
+            parser.error("one positive dilation per TCN block is required")
     if args.output.exists() and any(args.output.iterdir()) and not args.resume:
         raise FileExistsError("use a new output directory, or explicitly --resume its last.pt")
     gloss_to_id, id_to_gloss = read_gloss_vocabulary(args.vocabulary)
@@ -128,13 +141,25 @@ def main() -> None:
     device = resolve_device(args.device)
     model_args = {"input_size": 465, "hidden_size": args.hidden_size, "num_layers": args.num_layers,
                   "dropout": args.dropout, "bidirectional": True, "sentence_cpu_backend": args.cpu_backend}
-    model = CTCSignRecognizer("bilstm", model_args, len(gloss_to_id)).to(device)
+    if args.model == "tcn":
+        from .sentence_tcn import MODEL_CONTRACT_VERSION
+        model_args = {"input_size": 465, "hidden_size": args.hidden_size, "num_layers": args.num_layers,
+                      "dropout": args.dropout, "kernel_size": args.tcn_kernel_size,
+                      "dilations": args.tcn_dilations or [2 ** i for i in range(args.num_layers)],
+                      "mode": args.tcn_mode, "norm": args.tcn_norm,
+                      "model_contract_version": MODEL_CONTRACT_VERSION}
+    model = CTCSignRecognizer(args.model, model_args, len(gloss_to_id)).to(device)
     transfer = initialize_encoder(model, args.init_isolated_checkpoint) if args.init_isolated_checkpoint else None
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=args.weight_decay)
     train_batches = LengthBucketBatchSampler(train_info["lengths"], args.batch_size, args.seed)
     train_loader = DataLoader(train_set, batch_sampler=train_batches, num_workers=args.workers, collate_fn=collate_sentences)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, num_workers=args.workers, collate_fn=collate_sentences)
     config = {key: str(value.resolve()) if isinstance(value, Path) else value for key, value in vars(args).items()}
+    if args.model == "bilstm":
+        # Preserve the configuration identity of existing BiLSTM resumes.
+        for key in list(config):
+            if key.startswith("tcn_"):
+                del config[key]
     config.update(model_args=model_args, task=TASK, pipeline_version=SENTENCE_PIPELINE_VERSION,
                   selection_policy="multi_gloss_val_wer_then_all_val_wer_then_earlier_epoch-v1",
                   provenance=provenance, decoder={"name": "greedy", "blank_id": 0},
@@ -196,7 +221,7 @@ def main() -> None:
         previous_best = min(((float(r["val_multi_wer"] if r["val_multi_wer"] is not None else r["val_wer"]), float(r["val_wer"]), int(r["epoch"])) for r in history[:-1]), default=(float("inf"), float("inf"), 0))
         improved = selection_key < previous_best
         best_wer, stale_epochs = (selection_key[0], 0) if improved else (best_wer, stale_epochs + 1)
-        checkpoint = {"epoch": epoch, "model_name": "bilstm", "model_args": model_args,
+        checkpoint = {"epoch": epoch, "model_name": args.model, "model_args": model_args,
                       "model_state": model.state_dict(), "gloss_to_id": gloss_to_id,
                       "task": TASK, "pipeline_version": SENTENCE_PIPELINE_VERSION,
                       "optimizer_state": optimizer.state_dict(), "rng_state": capture_rng(),

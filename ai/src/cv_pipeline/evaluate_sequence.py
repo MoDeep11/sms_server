@@ -171,7 +171,7 @@ def main() -> None:
         "by_signer": breakdown(rows, "signer_id"), "by_angle": breakdown(rows, "angle"),
         "by_gloss_count": breakdown(rows, "reference_length"), "by_length_group": breakdown(rows, "length_group"),
         "by_feature_source": breakdown(rows, "feature_source"), "per_gloss": per_gloss_errors(rows),
-        "task": TASK, "model_name": "bilstm", "split": args.split, "scope": args.scope,
+        "task": TASK, "model_name": checkpoint["model_name"], "split": args.split, "scope": args.scope,
         "diagnostic_overfit": bool(checkpoint["config"].get("diagnostic_samples")),
         "decoder": args.decoder, "beam_width": args.beam_width, "batch_size": args.batch_size,
         "checkpoint_sha256": file_sha256(args.checkpoint), "manifest_sha256": file_sha256(args.manifest),

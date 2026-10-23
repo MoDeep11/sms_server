@@ -335,7 +335,12 @@ class CTCSignRecognizer(nn.Module):
         super().__init__()
         self.model_name = model_name
         self.model_args = dict(model_args)
-        self.backbone = build_model(model_name, num_classes=num_glosses, **model_args)
+        self.sentence_tcn = model_name == "tcn" and model_args.get("model_contract_version") == "sentence-tcn-ctc-v1"
+        if self.sentence_tcn:
+            from .sentence_tcn import SentenceTCNEncoder
+            self.backbone = SentenceTCNEncoder(**model_args)
+        else:
+            self.backbone = build_model(model_name, num_classes=num_glosses, **model_args)
         self.ctc_head = nn.Linear(int(self.backbone.output_size), num_glosses + 1)
         # Pooling/classification parameters remain for checkpoint compatibility,
         # but are neither optimized nor used in the continuous recognition path.
@@ -344,7 +349,7 @@ class CTCSignRecognizer(nn.Module):
             parameter.requires_grad_(id(parameter) in encoder_ids)
 
     def forward(self, features: torch.Tensor, frame_mask: torch.Tensor) -> torch.Tensor:
-        encoder = self.backbone.encode_sequence if self.model_name == "bilstm" else self.backbone.encode
+        encoder = self.backbone.encode_sequence if self.model_name == "bilstm" or self.sentence_tcn else self.backbone.encode
         return self.ctc_head(encoder(features, frame_mask))
 
     def encoder_parameters(self):

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .sequence import TASK, file_sha256
-from .sentence_runtime import write_json
+from .sentence_runtime import write_json, load_sentence_checkpoint
 
 
 def main() -> None:
@@ -23,7 +23,9 @@ def main() -> None:
     validation = json.loads(args.validation_report.read_text(encoding="utf-8"))
     if validation.get("diagnostic_overfit"):
         raise ValueError("diagnostic overfit checkpoints cannot enter final test")
-    expected = {"split": "val", "model_name": "bilstm", "task": TASK,
+    import torch
+    _, checkpoint = load_sentence_checkpoint(args.checkpoint, torch.device("cpu"))
+    expected = {"split": "val", "model_name": checkpoint["model_name"], "task": TASK,
                 "checkpoint_sha256": file_sha256(args.checkpoint), "manifest_sha256": file_sha256(args.manifest)}
     if any(validation.get(k) != v for k, v in expected.items()):
         raise ValueError("validation report does not match the selected checkpoint/manifest")
