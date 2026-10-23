@@ -248,3 +248,45 @@ def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch):
     assert first['epoch']==second['epoch']==2
     for key,value in first['model_state'].items():
         torch.testing.assert_close(value,second['model_state'][key],atol=0,rtol=0)
+
+
+def test_qa_failure_is_retained_in_test_scoring_without_model_inference(tmp_path, monkeypatch):
+    import sys
+    from cv_pipeline import evaluate_sequence
+    from cv_pipeline.sequence import TASK
+    good=record('REAL17','test');bad=record('REAL18','test')
+    raw=tmp_path/'rejected-source';raw.mkdir()
+    source=raw/'frame_keypoints.json';source.write_text('{}')
+    bad['source_path']=str(raw)
+    manifest=write_manifest(tmp_path,[good,bad]);write_features(tmp_path,good)
+    qa=tmp_path/'rejections.json'
+    qa.write_text(json.dumps({'manifest_sha256':file_sha256(manifest),'rejections':[{
+        'sample_id':bad['sample_id'],'annotation_sha256':bad['annotation_sha256'],'frames':1,
+        'reason':'abnormal_fps','source_file_sha256':{source.name:file_sha256(source)}}]}))
+    model=CTCSignRecognizer('bilstm',MODEL_ARGS,len(VOCAB))
+    checkpoint=tmp_path/'checkpoint.pt'
+    torch.save({'task':TASK,'pipeline_version':SENTENCE_PIPELINE_VERSION,'model_name':'bilstm',
+        'model_args':MODEL_ARGS,'model_state':model.state_dict(),'gloss_to_id':VOCAB,
+        'provenance':sentence_provenance(manifest,VOCAB),'config':{'diagnostic_samples':0}},checkpoint)
+    protocol=tmp_path/'protocol.json'
+    protocol.write_text(json.dumps({'frozen':True,'task':TASK,'checkpoint_sha256':file_sha256(checkpoint),
+        'manifest_sha256':file_sha256(manifest),'decoder':'greedy','beam_width':10,'scope':'closed',
+        'input_rejections_sha256':file_sha256(qa)}))
+    output=tmp_path/'evaluation'
+    args=['evaluate_sequence','--manifest',str(manifest),'--checkpoint',str(checkpoint),
+        '--protocol',str(protocol),'--input-rejections',str(qa),'--split','test','--scope','closed',
+        '--device','cpu','--output',str(output)]
+    monkeypatch.setattr(sys,'argv',args);evaluate_sequence.main()
+    rows=[json.loads(l) for l in (output/'predictions.jsonl').read_text().splitlines()]
+    rejected=next(r for r in rows if r['sample_id']==bad['sample_id'])
+    assert rejected['reference_glosses']==bad['glosses'] and rejected['predicted_glosses']==[]
+    assert rejected['input_status']=='qa_rejected' and rejected['deletion']==2
+    metrics=json.loads((output/'metrics.json').read_text())
+    assert metrics['coverage']['evaluated_sentences']==2
+    assert metrics['coverage']['model_inferred_sentences']==1
+    assert metrics['quality_scopes']['closed_all']['sentences']==2
+    assert metrics['valid_input_quality_scopes']['closed_all']['sentences']==1
+    source.write_text('{"changed":true}')
+    args[-1]=str(tmp_path/'tampered-evaluation');monkeypatch.setattr(sys,'argv',args)
+    with pytest.raises(ValueError,match='source changed'):
+        evaluate_sequence.main()

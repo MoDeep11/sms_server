@@ -24,6 +24,10 @@ def main():
             eager=[json.loads(line) for line in (a.predictions_root/split/'predictions.jsonl').read_text().splitlines()]
             rows=[]
             for row in eager:
+                if row.get('input_status')=='qa_rejected':
+                    if row['predicted_glosses']!=[]:raise ValueError('QA rejection must return empty prediction')
+                    rows.append(row)
+                    continue
                 r=lookup[row['sample_id']];path=feature_path_for(a.manifest,r)
                 receipt=feature_receipt(a.manifest,r)
                 if file_sha256(path)!=receipt['feature_sha256']:raise ValueError('changed feature')

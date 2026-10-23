@@ -100,15 +100,19 @@ def main():
             'candidates':[{'seed':s,'checkpoint_sha256':file_sha256(OUTPUT/f'runs/bilstm/seed-{s}/best.pt'),
                            'validation_sha256':file_sha256(OUTPUT/f'predictions/bilstm/seed-{s}/val/metrics.json'),
                            'export_sha256':file_sha256(OUTPUT/f'exports/bilstm/seed-{s}/model-scripted.pt')} for s in SEEDS]})
-    run_step('test-features','build_sentence_features',['--manifest',MANIFEST,'--splits','test','--resume'])
+    preparation = OUTPUT/'data/test-feature-preparation.jsonl'
+    input_rejections = OUTPUT/'protocol/test-input-rejections.json'
+    run_step('test-features','build_sentence_features',['--manifest',preparation if preparation.exists() else MANIFEST,'--splits','test','--resume'])
     for seed in SEEDS:
         run_step(f'test-{seed}','evaluate_sequence',['--manifest',MANIFEST,'--checkpoint',OUTPUT/f'runs/bilstm/seed-{seed}/best.pt',
-            '--split','test','--scope','closed','--decoder','greedy','--device','cpu','--protocol',OUTPUT/f'protocol/seed-{seed}-frozen.json',
-            '--output',OUTPUT/f'predictions/bilstm/seed-{seed}/test'])
+            '--split','test','--scope','closed','--decoder','greedy','--device','cpu','--protocol',OUTPUT/f'protocol/seed-{seed}-frozen-input-qa.json' if input_rejections.exists() else OUTPUT/f'protocol/seed-{seed}-frozen.json',
+            '--output',OUTPUT/f'predictions/bilstm/seed-{seed}/test']+(['--input-rejections',input_rejections] if input_rejections.exists() else []))
         run_step(f'deployment-quality-{seed}','verify_sentence_deployment',['--manifest',MANIFEST,
             '--package',OUTPUT/f'exports/bilstm/seed-{seed}','--predictions-root',OUTPUT/f'predictions/bilstm/seed-{seed}',
             '--output',OUTPUT/f'metrics/deployment-seed-{seed}.json'])
     run_step('summary','report_sentence_benchmark',['--root',OUTPUT,'--report',ROOT/'BiLSTM_training_benchmark.md'])
-    write_json(OUTPUT/'protocol/status.json',{'status':'completed','updated_utc':stamp(),'report':str(ROOT/'BiLSTM_training_benchmark.md')})
+    write_json(OUTPUT/'protocol/status.json',{'status':'completed_with_input_failure' if input_rejections.exists() else 'completed',
+        'updated_utc':stamp(),'report':str(ROOT/'BiLSTM_training_benchmark.md'),
+        'input_rejections':len(json.loads(input_rejections.read_text())['rejections']) if input_rejections.exists() else 0})
 
 if __name__=='__main__':main()

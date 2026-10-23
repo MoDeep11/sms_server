@@ -35,6 +35,7 @@ def main():
             resource[scope]={'process_p95_ms':p95,'p95_process_median_ms':float(np.median(p95)),
                              'p95_process_range_ms':[min(p95),max(p95)],'process_p50_ms':p50,'p50_process_median_ms':float(np.median(p50))}
         rows.append({'seed':seed,'best_epoch':selected['epoch'],'actual_epochs':len(history),
+            'input_status':test.get('input_status','all_inputs_valid'),'coverage':test['coverage'],
             'training_seconds':sum(r['epoch_seconds'] for r in history),'checkpoint_sha256':next(iter(hashes)),
             'validation':val['quality_scopes'],'test':test['quality_scopes'],'latency':resource,'size':size,
             'cold_start_ms':[x['cold_start_ms'] for x in latency]})
@@ -43,7 +44,8 @@ def main():
         if len(supports)!=1:raise ValueError('reference scopes changed between seeds')
     aggregate={split:{scope:{metric:mean_std([r[split][scope][metric] for r in rows]) for metric in ('aligned_token_macro_f1_ref_supported','wer','sentence_exact_match')}
                       for scope in ('closed_all','closed_multi','closed_single')} for split in ('validation','test')}
-    summary={'status':'completed','contract_sha256':file_sha256(a.root/'protocol/common-contract.json'),
+    has_input_failure=any(row['input_status']=='partial_input_failure' for row in rows)
+    summary={'status':'completed_with_input_failure' if has_input_failure else 'completed','contract_sha256':file_sha256(a.root/'protocol/common-contract.json'),
              'campaign_sha256':file_sha256(a.root/'protocol/frozen-campaign.json'),'rows':rows,'aggregate':aggregate}
     write_json(a.root/'reports/summary.json',summary)
     audit=load(a.root/'data/sentences.audit.json')
@@ -80,7 +82,7 @@ def main():
         '- model-only 지연은 별도의 forward로 측정했다. recognition timer가 앞선 model-only 출력을 재사용하지 않는다. 느린 정상값을 제거하지 않았다.',
         '- Session E2E·클라이언트 네트워크·원본 영상의 landmark 추출 시간은 미측정(null)이다. recognition p95로 문장 종료 후 1초 서비스 목표 통과를 주장하지 않는다.',
         '- 모델 크기는 registered/trainable/active parameter를 구별한다. 미사용 단어 classifier/attention은 active에서 제외하고, optimizer 없는 weights·실제 TorchScript·어휘/전처리/decoder 파일의 크기/hash를 저장했다.',
-        '- 동일 TorchScript 산출물을 실제 val/test 전체에 재적용해 eager와 gloss 배열이 동일함을 확인했다. 크기 표의 배포 package에는 중복 audit용 inference-weights 파일을 넣지 않았다.',
+        '- 동일 TorchScript 산출물을 유효 val/test 입력 전체에 재적용해 eager와 gloss 배열이 동일함을 확인했다. QA 입력 거부는 모델 추론 없이 동일한 빈 응답으로 채점한다. 크기 표의 배포 package에는 중복 audit용 inference-weights 파일을 넣지 않았다.',
         '- 50개 vocabulary는 사용자에게 이미 선택·정리된 목록이다. 신규 데이터 기반 vocabulary 선정의 완전한 train-only 독립성이나 미검수 gloss의 의미 정확성을 새로 증명한 실험은 아니다.',
         '- Test signer는 2명뿐이고 과거 단어 모델 실험에서 이 두 signer를 평가한 이력이 있다. 새로운 SMS 사용자와 MediaPipe domain에 대한 독립 검증이 필요하다.',
         '- 원천 문장 MP4가 없어 실제 영상 overlay/의미 전수 검수와 MediaPipe 별도 domain 시험은 수행하지 않았다.','',
@@ -93,6 +95,15 @@ def main():
         '- `exports/bilstm/seed-*`: 실제 deployment 파일과 size/hash, export 일치 확인.',
         '- `reports/summary.json`: 모든 seed 결과와 mean/std의 기계 판독 원본.',
         '- 재개 실행기: `ai/scripts/run_sentence_bilstm_campaign.py`. 기존 완료 단계는 유지하며 미완료 학습은 last.pt의 epoch 경계에서 재개한다.']
+    if has_input_failure:
+        lines+=['','## 최종 테스트 입력 실패와 채점 정책','',
+            '- 고정된 test 1,187개 중 `NIA_SL_SEN0734_REAL17_F` 한 개는 정면 19프레임/5.534초(3.433fps)로 기존 최소 8fps QA를 통과하지 못했다. 같은 촬영의 다른 각도는 166프레임이다.',
+            '- FPS 기준·모델 가중치·decoder·원래 manifest를 바꾸지 않았다. 테스트 추론 전에 원천 QA 증거와 별도 protocol amendment를 기록했다.',
+            '- 해당 표본을 삭제하거나 다른 각도로 대체하지 않았다. 실제 모델 추론은 1,186개이며 실패 1개는 `input_status=qa_rejected`, `predicted_glosses=[]`로 전체 1,187개 점수에 포함했다. 빈 배열은 입력 실패 채점 규칙이며 해당 데이터의 모델 예측 결과가 아니다.',
+            '- 위 주 표는 이 입력 실패의 삭제 오류까지 포함한다. 유효 입력만의 보조 결과는 각 metrics의 `valid_input_quality_scopes`에 별도로 있다.',
+            '- 입력 거부율은 1/1,187(약 0.084%)이다. 따라서 상태는 `completed_with_input_failure`이며, 모든 원천 입력이 정상인 완전한 시스템 시험이나 타 모델과의 최종 순위 확정으로 해석하지 않는다.',
+            '- 원천 정면 데이터 복구 후에는 별도의 test protocol/version으로 재평가해야 하며 이번 기록을 덮어쓰지 않는다.',
+            '- 증거: `protocol/test-input-fps-audit.json`, `protocol/test-input-rejections.json`, `protocol/test-input-policy-amendment.json`.']
     a.report.write_text('\n'.join(lines)+'\n',encoding='utf-8')
 
 if __name__=='__main__':main()

@@ -47,11 +47,14 @@ def per_gloss_errors(rows: list[dict]) -> dict:
             for gloss, value in sorted(counts.items())}
 
 
-def verify_protocol(path: Path, checkpoint: Path, manifest: Path, decoder: str, beam_width: int, scope: str) -> dict:
+def verify_protocol(path: Path, checkpoint: Path, manifest: Path, decoder: str, beam_width: int, scope: str,
+                    input_rejections: Path | None = None) -> dict:
     protocol = json.loads(path.read_text(encoding="utf-8"))
     expected = {"task": TASK, "checkpoint_sha256": file_sha256(checkpoint),
                 "manifest_sha256": file_sha256(manifest), "decoder": decoder,
                 "beam_width": beam_width, "scope": scope}
+    if input_rejections:
+        expected["input_rejections_sha256"] = file_sha256(input_rejections)
     if not protocol.get("frozen") or any(protocol.get(k) != v for k, v in expected.items()):
         raise ValueError("test checkpoint/manifest/decoder/scope differs from the frozen protocol")
     return protocol
@@ -69,6 +72,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--protocol", type=Path, help="required frozen protocol JSON for final test")
+    parser.add_argument("--input-rejections", type=Path, help="frozen source QA failures; retained in scoring with empty predictions")
     args = parser.parse_args()
     if min(args.batch_size, args.beam_width) < 1:
         parser.error("batch size and beam width must be positive")
@@ -77,7 +81,7 @@ def main() -> None:
     if args.split == "test":
         if not args.protocol:
             parser.error("test requires --protocol; choose decoder/checkpoint on validation first")
-        verify_protocol(args.protocol, args.checkpoint, args.manifest, args.decoder, args.beam_width, args.scope)
+        verify_protocol(args.protocol, args.checkpoint, args.manifest, args.decoder, args.beam_width, args.scope, args.input_rejections)
     device = resolve_device(args.device)
     model, checkpoint = load_sentence_checkpoint(args.checkpoint, device)
     if args.split == "test" and checkpoint["config"].get("diagnostic_samples"):
@@ -88,6 +92,27 @@ def main() -> None:
     id_to_gloss = {value: key for key, value in gloss_to_id.items()}
     dataset = SentenceFeatureDataset(args.manifest, args.split, gloss_to_id,
                                      allow_oov=args.scope != "closed", require_ctc_alignment=False)
+    rejected = []
+    if args.input_rejections:
+        if args.split != "test":
+            raise ValueError("input rejection amendment is test-only; training/selection must remain unchanged")
+        rejection_doc = json.loads(args.input_rejections.read_text(encoding="utf-8"))
+        if rejection_doc["manifest_sha256"] != file_sha256(args.manifest):
+            raise ValueError("QA rejection list belongs to a different manifest")
+        by_id = {r["sample_id"]: r for r in dataset.records}
+        for failure in rejection_doc["rejections"]:
+            record = by_id.get(failure["sample_id"])
+            if not record or record["annotation_sha256"] != failure["annotation_sha256"]:
+                raise ValueError("QA rejection sample/annotation mismatch")
+            files = sorted(Path(record["source_path"]).glob("*_keypoints.json"))
+            actual = {p.name: file_sha256(p) for p in files}
+            if actual != failure["source_file_sha256"]:
+                raise ValueError("rejected source changed; audit it before evaluation")
+            rejected.append((record, failure))
+        if len({r[0]["sample_id"] for r in rejected}) != len(rejected):
+            raise ValueError("duplicate QA rejection")
+        rejected_ids = {r[0]["sample_id"] for r in rejected}
+        dataset.records = [r for r in dataset.records if r["sample_id"] not in rejected_ids]
     if args.split == "val" and not checkpoint["config"].get("diagnostic_samples"):
         import hashlib
         fingerprints = sorted((r["sample_id"], feature_receipt(args.manifest, r)["feature_sha256"])
@@ -121,6 +146,17 @@ def main() -> None:
                     **edit_counts(reference, prediction),
                 })
     closed = [r for r in rows if not r["oov_glosses"]]
+    for record, failure in rejected:
+        rows.append({"sample_id": record["sample_id"], "reference_glosses": record["glosses"],
+                     "predicted_glosses": [], "signer_id": record["signer_id"], "angle": record["angle"],
+                     "oov_glosses": record.get("oov_glosses", []), "feature_source": "aihub_openpose_input_failure",
+                     "reference_length": len(record["glosses"]), "input_frames": None,
+                     "source_frames": failure["frames"], "input_status": "qa_rejected",
+                     "input_failure_reason": failure["reason"],
+                     "length_group": "single" if len(record["glosses"]) == 1 else "multi",
+                     **edit_counts(record["glosses"], [])})
+    rows.sort(key=lambda r: r["sample_id"])
+    closed = [r for r in rows if not r["oov_glosses"]]
     selected_records = [r for r in read_sentence_manifest(args.manifest) if r["split"] == args.split]
     reference_tokens = sum(len(r["glosses"]) for r in selected_records)
     oov_tokens = sum(sum(g not in gloss_to_id for g in r["glosses"]) for r in selected_records)
@@ -130,6 +166,7 @@ def main() -> None:
         "coverage": {"all_manifest_sentences": len(selected_records), "evaluated_sentences": len(rows),
                      "in_vocabulary_sentences": sum(r["in_vocabulary"] for r in selected_records),
                      "oov_tokens": oov_tokens, "reference_tokens": reference_tokens,
+                     "qa_rejected_sentences": len(rejected), "model_inferred_sentences": len(rows) - len(rejected),
                      "oov_token_rate": oov_tokens / max(reference_tokens, 1)},
         "by_signer": breakdown(rows, "signer_id"), "by_angle": breakdown(rows, "angle"),
         "by_gloss_count": breakdown(rows, "reference_length"), "by_length_group": breakdown(rows, "length_group"),
@@ -141,7 +178,10 @@ def main() -> None:
         "provenance": checkpoint["provenance"],
         "protocol_sha256": file_sha256(args.protocol) if args.protocol else None,
         "benchmark_contract": BENCHMARK_CONTRACT, "metric_version": METRIC_VERSION,
+        "input_status": "partial_input_failure" if rejected else "all_inputs_valid",
+        "input_rejections_sha256": file_sha256(args.input_rejections) if args.input_rejections else None,
         "quality_scopes": quality_scopes(rows, [id_to_gloss[i] for i in sorted(id_to_gloss)]),
+        "valid_input_quality_scopes": quality_scopes([r for r in rows if r.get("input_status") != "qa_rejected"], [id_to_gloss[i] for i in sorted(id_to_gloss)]),
         "latency": {"batch_p50_ms": float(np.percentile(latencies, 50)),
                     "batch_p95_ms": float(np.percentile(latencies, 95)), "max_frames": maximum_t,
                     "includes": "device transfer + forward + CTC decode; excludes feature extraction/loading; no warmup",
