@@ -36,7 +36,7 @@ def aligned_quality(references: list[list[str]], hypotheses: list[list[str]], vo
     n=sum(len(ref) for ref in references);s,d,i=ops['substitution'],ops['deletion'],ops['insertion']
     if sum(tp.values())!=ops['correct'] or sum(fn.values())!=s+d or sum(fp.values())!=s+i or int(matrix.sum())!=ops['correct']+s+d+i:
         raise AssertionError('alignment conservation failed')
-    return {'status':'completed' if references and supported else 'no_evaluable_samples','metric_version':METRIC_VERSION,
+    result = {'status':'completed' if references and supported else 'no_evaluable_samples','metric_version':METRIC_VERSION,
             'sentences':len(references),'reference_tokens':n,'reference_supported_labels':supported,'reference_supported_label_count':len(supported),
             'aligned_token_macro_f1_ref_supported':sum(per_gloss[g]['f1'] for g in supported)/len(supported) if supported else None,
             'aligned_token_macro_f1_fixed_vocabulary_zero':sum(per_gloss[g]['f1'] or 0 for g in vocabulary)/len(vocabulary) if vocabulary and references else None,
@@ -44,6 +44,9 @@ def aligned_quality(references: list[list[str]], hypotheses: list[list[str]], vo
             'wer':(s+d+i)/n if n else None,'substitutions':s,'deletions':d,'insertions':i,
             'sentence_exact_match':exact/len(references) if references else None,
             'per_gloss':per_gloss,'confusion_labels':tokens+[EPSILON],'confusion':matrix.tolist()}
+    if len(vocabulary)==50:
+        result['aligned_token_macro_f1_fixed50_zero']=result['aligned_token_macro_f1_fixed_vocabulary_zero']
+    return result
 
 
 def quality_scopes(rows: list[dict], vocabulary: list[str]) -> dict:

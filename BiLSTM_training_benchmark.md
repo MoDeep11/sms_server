@@ -8,7 +8,7 @@
 - 입력: 가변 길이 전체 문장 common2d float32 [T,465]. 출력: 순서 있는 gloss 배열.
 - 예정 정식 설정: hidden 256, 2층 양방향, dropout .3, AdamW lr .0003/weight decay .0001, batch 16, 최대 60epoch/patience 10, seed 42/123/2026, CPU FP32.
 - 선택 기준: multi-gloss val WER → 전체 val WER → 이른 epoch. 최종 test 전 설정 동결.
-- 관련 코드 인수 테스트 27개 통과. 실제 20문장 진단 overfit에서 WER 0, 배열 exact match 1을 확인했다. 이는 정식 validation/test 성능이 아니다.
+- 전체 AI 코드 테스트 79개 통과. 중단/재개 가중치 동등성도 통과. 실제 20문장 진단 overfit에서 WER 0, 배열 exact match 1을 확인했다. 이는 정식 validation/test 성능이 아니다.
 - CPU oneDNN 방향별 prefix 처리의 logits·gradient와 기존 packed 경로의 일치를 확인했다. 문장 길이·모델 구조·양방향성은 유지한다.
 - 벤치마크: 정렬 token macro F1/WER/S/D/I/exact match; batch1 FP32 model-only/recognition, 20 warmup/구간당100회/3 process; active parameter 및 실제 TorchScript 배포 package bytes.
 - 세션 종료 이벤트/영상 추출을 포함한 E2E는 미측정으로 남긴다. 크기·F1의 임의 합격 한도를 만들지 않는다.
