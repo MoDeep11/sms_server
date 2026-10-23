@@ -5,7 +5,7 @@
 - 보존 커밋: `e7d0cdb`; 구현 커밋: `be55439`.
 - 기존 모델 33개를 hash로 기록하고 BiLSTM best 3개를 별도 복사했다. 기존 코드·모델·데이터·완료된 BiLSTM 결과를 삭제하거나 덮어쓰지 않는다.
 - 실제 자연 문장 20개 diagnostic overfit에서 train gloss WER=0을 확인했다. 이는 validation/test 성능이 아니다.
-- 91개 AI 테스트와 별도 BiLSTM/TCN epoch 재개 동등성 2개 검사가 통과했다. 전체 최종 회귀 테스트 수는 완료 시 다시 기록한다.
+- 전체 AI 회귀 테스트 **92개 통과**. BiLSTM/TCN epoch 재개 동등성 검사와 padding·CTC·동적 길이 export 검사를 포함한다.
 
 이번 모델은 문장 전체 `[T,465]`를 입력받는 non-causal TCN-CTC다. hidden=256, 6 residual blocks, kernel=3, dilation=1/2/4/8/16/32, RF253, frame-wise LayerNorm, dropout .3, 50 gloss+blank를 사용한다. 최종 출력은 순서와 반복을 유지하는 한국어 표기 gloss 배열이다.
 
