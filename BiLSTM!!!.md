@@ -375,3 +375,9 @@ export는 TorchScript이며 ONNX 산출물이 아니다. 입력은 float32 `[B,T
 ## 2026-10-23 실제 학습 실행 이력
 
 새 50개 어휘로 정리된 다운로드 자료와 `bench_marking!!!.md`의 공통 계약에 맞춰 별도 `sentence-benchmark-v1` 실험을 시작했다. 위 318개 계획/미실행 기록과 구분한다. 현재 진행 상태·실측 결과는 [BiLSTM_training_benchmark.md](/home/modeep/aaa/sms_server/BiLSTM_training_benchmark.md)와 해당 실험의 `protocol/status.json`을 확인한다. 기존 49/50 단어 모델은 별도 경로·해시 기록·주요 best.pt 복사본으로 보존했다.
+
+### 실제 실행 완료 (2026-10-23 19:50:56 KST)
+
+새 50gloss·정면 F·scratch BiLSTM-CTC 3개 seed의 학습·검증·최종 테스트·지연/크기 벤치마크를 마쳤다. 테스트 원천 1개가 불완전해 `completed_with_input_failure`로 기록하고, 원래 1,187개 reference에서 해당 입력 실패도 빈 예측으로 채점했다. 모델·decoder·원래 manifest와 FPS 기준을 변경하지 않았다.
+
+실측 수치, 입력 실패 처리와 사용 모델 경로는 [최종 결과 보고서](/home/modeep/aaa/sms_server/BiLSTM_training_benchmark.md)에 있다. 기존 318개 계획/미실행 기록은 개발 당시의 문서이며 이번 50개 실험과 구분한다. 기본 배포 seed는 test 전에 정한 42이며, checkpoint는 `ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-42/best.pt`에 있다.
