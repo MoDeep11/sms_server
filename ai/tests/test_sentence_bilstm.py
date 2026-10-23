@@ -216,7 +216,8 @@ def test_dense_cpu_directions_match_packed_logits_and_gradients():
             torch.testing.assert_close(p.grad, q.grad, atol=2e-5, rtol=3e-4)
 
 
-def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch):
+@pytest.mark.parametrize("architecture", ["bilstm", "tcn"])
+def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch, architecture):
     import sys
     from cv_pipeline import train_sequence
     items=[record(),record('REAL06','val'),record('REAL17','test')]
@@ -227,7 +228,7 @@ def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch):
     def arguments(output):
         return ['train_sequence','--manifest',str(manifest),'--vocabulary',str(vocabulary),
                 '--output',str(output),'--hidden-size','8','--num-layers','2','--batch-size','1',
-                '--epochs','2','--early-stopping','5','--seed','42','--device','cpu']
+                '--epochs','2','--early-stopping','5','--seed','42','--device','cpu','--model',architecture]
     monkeypatch.setattr(sys,'argv',arguments(baseline));train_sequence.main()
     original_save=torch.save
     def interrupted_save(state,path):
