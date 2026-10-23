@@ -214,3 +214,37 @@ def test_dense_cpu_directions_match_packed_logits_and_gradients():
     for (name, p), (_, q) in zip(first.named_parameters(), second.named_parameters()):
         if p.grad is not None:
             torch.testing.assert_close(p.grad, q.grad, atol=2e-5, rtol=3e-4)
+
+
+def test_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch):
+    import sys
+    from cv_pipeline import train_sequence
+    items=[record(),record('REAL06','val'),record('REAL17','test')]
+    manifest=write_manifest(tmp_path,items)
+    for item in items:write_features(tmp_path,item)
+    vocabulary=tmp_path/'labels.txt';vocabulary.write_text('나\n병원\n',encoding='utf-8')
+    baseline=tmp_path/'baseline';resumed=tmp_path/'resumed'
+    def arguments(output):
+        return ['train_sequence','--manifest',str(manifest),'--vocabulary',str(vocabulary),
+                '--output',str(output),'--hidden-size','8','--num-layers','2','--batch-size','1',
+                '--epochs','2','--early-stopping','5','--seed','42','--device','cpu']
+    monkeypatch.setattr(sys,'argv',arguments(baseline));train_sequence.main()
+    original_save=torch.save
+    def interrupted_save(state,path):
+        original_save(state,path)
+        if Path(path).name=='best.pt.partial':
+            # Publish both saved epoch files, then emulate an interruption
+            # before the next epoch; the history is also in the checkpoint.
+            Path(path).replace(resumed/'best.pt')
+            raise RuntimeError('simulated epoch boundary interruption')
+    monkeypatch.setattr(torch,'save',interrupted_save)
+    monkeypatch.setattr(sys,'argv',arguments(resumed))
+    with pytest.raises(RuntimeError,match='simulated epoch'):
+        train_sequence.main()
+    monkeypatch.setattr(torch,'save',original_save)
+    monkeypatch.setattr(sys,'argv',arguments(resumed)+['--resume',str(resumed/'last.pt')]);train_sequence.main()
+    first=torch.load(baseline/'last.pt',weights_only=False)
+    second=torch.load(resumed/'last.pt',weights_only=False)
+    assert first['epoch']==second['epoch']==2
+    for key,value in first['model_state'].items():
+        torch.testing.assert_close(value,second['model_state'][key],atol=0,rtol=0)
