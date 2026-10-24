@@ -4,6 +4,7 @@
 - 상태: **독립 실행 작업 시작. 실제 20문장 overfit 검증 진행 중이며 정식 3-seed 학습·validation·test·벤치마크의 완료 보고서가 아니다.** 실제 최신 상태는 아래 `protocol/status.json`과 단계별 log에서 확인한다.
 - 독립 작업: `sms-stgcn-campaign-20261024.service`. 2026-10-24 08:57 KST 시작을 확인했다. 대화 연결과 별개로 실행한다.
 - 구현 커밋: `13a4dfd`.
+- 진단 재시도·실패 상태 보완 커밋: `96c906d`. 마지막 작업 확인에서 독립 서비스는 active/running이며, **정식 3-seed 학습 전 overfit 진단이 진행 중**이었다. 현재 단계·epoch는 `protocol/status.json`과 `runs/diagnostic-overfit20-v2/history.json`이 원본이다.
 - 보존 커밋: `5638819`. 기존 모델 **46개**의 SHA-256과 BiLSTM·TCN의 best checkpoint **6개** 복사본을 보존했다. 기존 코드·모델·데이터·결과는 삭제하거나 덮어쓰지 않는다.
 - 구현: `ST-GCN!!!.md`의 canonical74 전체 관절·시간축을 유지하는 spatial graph/temporal convolution 교대 4블록, node64, temporal k9/dilation1,2,4,8, RF121, global128/fusion256, dropout0.3, channel LayerNorm.
 - 모델: scratch ST-GCN-CTC, FP32, 50 gloss + blank. 활성 parameter **354,133개**를 모델 생성으로 확인했다. 학습된 모델의 배포 파일 크기·실측 지연·Macro F1은 아직 보고하지 않는다.
