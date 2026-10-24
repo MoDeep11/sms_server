@@ -104,6 +104,9 @@ def main():
             "graph_file_sha256": file_sha256(graph_path)},
         "architecture_resolution": "ST-GCN!!!.md SMS adaptation: alternate spatial/temporal blocks with full 74-joint and time axes; four observed group readouts and shared full465 global branch; no temporal pooling.",
         "preservation_commit": "5638819",
+        "diagnostic_policy": {"run": "diagnostic-overfit20-v2", "samples": 20, "epochs": 400,
+            "patience": 400, "batch_size": 4, "stop_train_wer": .05,
+            "reason": "v1 stopped after 41 epochs with improving CTC loss but blank-only decoded paths; extend diagnostic warmup only, keeping formal 60/patience10 budget unchanged"},
         "test_input_rejection_policy": "same frozen source QA failure as BiLSTM/TCN; retain all 1187 references; empty prediction for one invalid input",
         "source_code_sha256": {p.name: file_sha256(p) for p in sorted((ROOT / "ai/src/cv_pipeline").glob("*.py"))},
         "campaign_script_sha256": file_sha256(Path(__file__))}
@@ -122,15 +125,15 @@ def main():
                 raise ValueError("common latency panel or input QA policy changed")
         else:
             shutil.copy2(source, dest)
-    diagnostic = OUTPUT / "runs/diagnostic-overfit20"
+    diagnostic = OUTPUT / "runs/diagnostic-overfit20-v2"
     args = train_args(diagnostic, 42)
-    args[args.index("--epochs")+1] = 200
-    args[args.index("--early-stopping")+1] = 40
+    args[args.index("--epochs")+1] = 400
+    args[args.index("--early-stopping")+1] = 400
     args[args.index("--batch-size")+1] = 4
     args += ["--diagnostic-samples", 20, "--diagnostic-target-wer", .05]
     if (diagnostic / "last.pt").exists():
         args += ["--resume", diagnostic / "last.pt"]
-    run_step("diagnostic-overfit20", "train_sequence", args)
+    run_step("diagnostic-overfit20-v2", "train_sequence", args)
     history = json.loads((diagnostic / "history.json").read_text())
     if min(r["val_wer"] for r in history) > .05:
         raise ValueError("actual sentence overfit gate did not meet train WER <= .05")
@@ -187,4 +190,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        status_path = OUTPUT / "protocol/status.json"
+        previous = json.loads(status_path.read_text()) if status_path.exists() else {}
+        write_json(status_path, {**previous, "status": "failed", "error": str(exc),
+                                "exception": type(exc).__name__, "updated_utc": stamp()})
+        raise
