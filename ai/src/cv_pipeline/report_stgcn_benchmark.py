@@ -79,9 +79,10 @@ def main():
     aggregate = {split: {scope: {metric: mean_std([r[split][scope][metric] for r in rows])
         for metric in ("aligned_token_macro_f1_ref_supported", "wer", "sentence_exact_match")}
         for scope in scopes} for split in ("validation", "test")}
-    preservation = read(Path(__file__).resolve().parents[3] / "ai/config/stgcn-preservation-20261024.json")
+    repo = Path(__file__).resolve().parents[3]
+    preservation = read(Path(contract["preservation_record"]))
     for item in preservation["models"]:
-        if file_sha256(Path(item["path"])) != item["sha256"]:
+        if file_sha256(repo / item["path"]) != item["sha256"]:
             raise ValueError("a preserved pre-existing model changed: " + item["path"])
     status = "completed_with_input_failure" if any(r["input_status"] == "partial_input_failure" for r in rows) else "completed"
     summary = {"status": status, "contract_sha256": file_sha256(root / "protocol/common-contract.json"),
@@ -92,7 +93,7 @@ def main():
     completed = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S KST")
     lines = ["# ST-GCN 문장 gloss 인식 학습·검증·테스트 및 벤치마크 결과", "",
         f"- 완료 시각: **{completed}**, 상태: `{status}`.",
-        "- 기존 코드 보존 커밋: `5638819`. 기존 모델 46개의 hash와 BiLSTM·TCN best 6개 복사본을 보존했다.",
+        f"- 재개 전 보존 커밋: `{contract['preservation_commit']}`. 기존 실패 campaign과 모델 {len(preservation['models'])}개 파일 hash를 보존했다. 이전 기록의 checkpoint 복사본도 유지했다.",
         f"- 완료 후 기존 모델 **{len(preservation['models'])}개**의 SHA-256이 모두 동일함을 재확인했다.",
         "- 모델: FP32 non-causal ST-GCN-CTC, canonical74 관절 유지, node width64, 4 ST blocks, kernel9, dilation1/2/4/8, RF121, global128/fusion256, LayerNorm, dropout0.3.",
         "- `ST-GCN!!!.md`의 4블록/k9/RF121 구조와 고정 관절 graph를 사용했다. 데이터·학습 예산·checkpoint 선택·평가 계약은 기존 공통 benchmark와 같다.",
@@ -119,7 +120,8 @@ def main():
         lines.append(f"| {row['seed']} | {row['best_epoch']}/{row['actual_epochs']} | {q['aligned_token_macro_f1_ref_supported']:.6f} | {q['wer']:.6f} | {lat['p50_process_median_ms']:.3f} / {lat['p95_process_median_ms']:.3f} | {lo:.3f}–{hi:.3f} | {size['active_inference_parameters']:,} | {size['deployment_package_bytes']/1024**2:.3f} |")
     lines += ["", "## 측정 및 해석 범위", "",
         "- AdamW lr 3e-4/weight decay 1e-4, batch 16, 최대 60 epoch/patience 10, clipping 1.0. augmentation·scheduler·사전학습 없음.",
-        "- 실제 train 20문장 진단 overfit gate를 통과한 뒤 3-seed 학습했다. Best는 multi-gloss val WER → 전체 val WER → 이른 epoch로 골랐다.",
+        "- 같은 train20의 진단 가중치에서 dropout/weight decay만 제거해 원래 greedy WER≤0.05 gate를 검증했다. 이 가중치는 정식 학습에 사용하지 않았다. 세 seed는 원래 dropout0.3/weight_decay1e-4로 처음부터 학습했다.",
+        "- 이전 400epoch 진단 실패·맞다 누락 2개와 재개/정규화 분리 기록은 v1 및 v2의 recovery-contract.json·gate.json에 보존했다. Best 선택은 multi-gloss val WER → 전체 val WER → 이른 epoch다.",
         "- 모델별 validation에서 선택한 checkpoint·greedy decoder·seed 42 기본 배포 정책·측정 panel·기존 입력 실패 채점 규칙을 test 전에 동결했다.",
         "- 각 길이 구간 warmup 20회/측정 100회, 독립 3 process. Model-only와 recognition은 별도 forward이며 raw trials·cold-start·RAM/VRAM을 보존했다.",
         "- Recognition은 RAM feature 준비 이후 전송+forward+decode다. Session E2E·영상 landmark 추출·클라이언트 네트워크는 미측정(null)이며 1초 서비스 응답 보장으로 해석하지 않는다.",
@@ -140,6 +142,7 @@ def main():
         "- 사전 선택 기본 배포 seed: **42**. test 결과로 seed를 재선택하지 않았다.", "",
         "기본 checkpoint:", "", f"`{root}/runs/stgcn/seed-42/best.pt`", "",
         "기본 배포 artifact:", "", f"`{root}/exports/stgcn/seed-42/model-scripted.pt`", ""]
+    args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text("\n".join(lines), encoding="utf-8")
 
 

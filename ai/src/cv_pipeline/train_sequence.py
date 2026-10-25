@@ -91,6 +91,8 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--cache-features", action="store_true", help="keep verified feature tensors in RAM after preflight")
+    parser.add_argument("--progress-every-batches", type=int, default=100,
+                        help="emit progress without changing optimization or checkpoint selection")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--early-stopping", type=int, default=10)
     parser.add_argument("--init-isolated-checkpoint", type=Path)
@@ -105,7 +107,8 @@ def main() -> None:
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     args = parser.parse_args()
     if (min(args.epochs, args.batch_size, args.hidden_size, args.num_layers, args.early_stopping) < 1
-            or args.workers < 0 or args.diagnostic_samples < 0 or args.freeze_encoder_epochs < 0 or not 0 <= args.dropout < 1
+            or args.workers < 0 or args.diagnostic_samples < 0 or args.freeze_encoder_epochs < 0
+            or args.progress_every_batches < 1 or not 0 <= args.dropout < 1
             or not math.isfinite(args.lr) or args.lr <= 0
             or not math.isfinite(args.weight_decay) or args.weight_decay < 0):
         parser.error("invalid training dimensions, epochs, optimizer or dropout settings")
@@ -181,6 +184,8 @@ def main() -> None:
     train_loader = DataLoader(train_set, batch_sampler=train_batches, num_workers=args.workers, collate_fn=collate_sentences)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, num_workers=args.workers, collate_fn=collate_sentences)
     config = {key: str(value.resolve()) if isinstance(value, Path) else value for key, value in vars(args).items()}
+    if args.progress_every_batches == 100:
+        del config["progress_every_batches"]
     if args.diagnostic_target_wer is None:
         del config["diagnostic_target_wer"]
     if args.model != "stgcn":
@@ -245,7 +250,7 @@ def main() -> None:
             loss_total += float(per_sample_loss.detach().sum())
             seen += len(batch["sample_ids"])
             if batches_done := (seen // args.batch_size):
-                if batches_done % 100 == 0:
+                if batches_done % args.progress_every_batches == 0:
                     print(json.dumps({"epoch": epoch, "seen_samples": seen, "elapsed_seconds": time.perf_counter()-epoch_started}), flush=True)
         validation = evaluate_sequence_model(model, val_loader, device, id_to_gloss)
         metrics = {"epoch": epoch, "train_loss": loss_total / seen,
