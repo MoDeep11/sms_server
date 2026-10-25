@@ -1,0 +1,11 @@
+[Unit]
+Description=Check ST-GCN every ten minutes until handover is published
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00 Asia/Seoul
+Persistent=true
+AccuracySec=1s
+Unit=sms-stgcn-handover.service
+
+[Install]
+WantedBy=timers.target

@@ -101,3 +101,9 @@ python -m pytest ai_cv_ignore/ai/tests -q
 ## 이번 정리의 검증 기록
 
 2026-10-25에 보관 위치에서 기존 CV 회귀 테스트 **111개 통과**를 확인했다. 저장소와 분리한 패키지에서 BiLSTM·TCN·ST-GCN 진단 모델 모두 validation 예제 `NIA_SL_SEN0075_REAL06_F`를 실행해 `['여기', '명동', '지하철']`을 출력했다. 이는 한 예제의 실행 확인이며 새 벤치마크나 일반화 검증이 아니다. 복사본 SHA-256, 진단 모델의 명시적 허용 조건, 다른 모델 checkpoint 거부, 없는 NPZ 오류, 잘못된 thread 설정 거부, JSON 저장과 기존 출력 덮어쓰기 방지, 문서 링크·WER 오류 분해도 확인했다. 실제 노트북 카메라와 MP4/MediaPipe 성능 검증은 이 서버에서 수행하지 못했다.
+
+### ST-GCN 완료 후속 작업 예약 — 2026-10-25
+
+사용자 요청으로 서버의 `sms-stgcn-handover.timer`가 10분마다 v2 진행을 확인하도록 준비했다. 학습·검증뿐 아니라 세 seed의 export/크기·9개 latency process·protocol 동결·test·export 동등성·summary까지 모두 완료되고 학습 서비스가 종료돼야 두 인수인계 문서와 최종 근거를 갱신한다. 감사용 스냅샷·모델별 보고서는 보관 폴더로 옮기고, 노트북 데모의 ST-GCN도 정식 seed42로 갱신한다. 실행/재개에 필요한 CV 코드·설정·모델/데이터는 유지한다.
+
+설정·선택 규칙과 운영 방법은 [점검 설명](ai_cv_ignore/monitoring/README.md)에 있다. 정상 진행은 `ai/artifacts/stgcn-handover-watch/checks.jsonl`에만 기록한다. 완료/실패/조치 필요 때 로컬 데스크톱 알림을 요청하며, 최종 push 성공 후 타이머를 종료한다. 이후 새 커밋 작성자는 `kimwonshin <204710216+kimwonshin@users.noreply.github.com>`을 사용한다. 과거 공개된 Codex 커밋의 이력은 재작성하지 않는다.
