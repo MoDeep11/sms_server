@@ -15,7 +15,7 @@ from cv_pipeline.prepare_word49 import EXCLUSIONS
 def test_semantic_exclusions_do_not_remove_remaining_correct_glosses() -> None:
     assert set(EXCLUSIONS) == {"WORD0005", "WORD1599", "WORD2553", "WORD2639"}
     assert not {"WORD1372", "WORD2481", "WORD1147"} & set(EXCLUSIONS)
-    labels = (Path(__file__).resolve().parents[1] / "config/emergency49-semantic-v1-labels.txt").read_text().splitlines()
+    labels = ((Path(__file__).resolve().parents[3] / "ai") / "config/emergency49-semantic-v1-labels.txt").read_text().splitlines()
     assert len(labels) == len(set(labels)) == 49
     assert "다리" not in labels
     assert {"눈", "찔리다", "팔"} <= set(labels)

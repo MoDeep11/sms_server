@@ -1,0 +1,3 @@
+# Python 3.10-3.12. CPU inference / bundled NPZ, no camera required.
+numpy>=1.26,<2
+torch>=2.4,<3

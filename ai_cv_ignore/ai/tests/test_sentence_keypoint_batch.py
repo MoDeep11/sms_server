@@ -13,7 +13,7 @@ class BatchTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.script = Path(__file__).resolve().parents[1] / 'scripts/process_sentence_keypoints.sh'
+        self.script = (Path(__file__).resolve().parents[3] / "ai") / 'scripts/process_sentence_keypoints.sh'
         self.selector = self.root / 'selector.py'
         self.selector.write_text('''import argparse, json, os
 from pathlib import Path

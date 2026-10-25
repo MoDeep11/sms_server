@@ -8,7 +8,7 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 spec = importlib.util.spec_from_file_location(
     'sentence_keypoint_selection',
-    Path(__file__).resolve().parents[1] / 'src/cv_pipeline/select_sentence_keypoints.py',
+    (Path(__file__).resolve().parents[3] / "ai") / 'src/cv_pipeline/select_sentence_keypoints.py',
 )
 selection = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selection)

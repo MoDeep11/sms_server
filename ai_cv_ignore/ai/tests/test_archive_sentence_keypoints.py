@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
-    'archive_sentence_keypoints', Path(__file__).resolve().parents[1] / 'scripts/archive_sentence_keypoints.py')
+    'archive_sentence_keypoints', (Path(__file__).resolve().parents[3] / "ai") / 'scripts/archive_sentence_keypoints.py')
 archiver = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(archiver)
 

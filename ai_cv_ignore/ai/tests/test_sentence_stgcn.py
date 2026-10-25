@@ -32,7 +32,7 @@ def features(batch, frames):
 
 def test_graph_snapshot_semantic_indices_and_connectivity():
     graph = canonical_graph()
-    saved = json.loads((Path(__file__).parents[1] / "config/canonical74-sms-graph-v1.json").read_text())
+    saved = json.loads(((Path(__file__).resolve().parents[3] / "ai") / "config/canonical74-sms-graph-v1.json").read_text())
     assert saved == graph
     assert graph["node_names"][62:] == list(BODY_NAMES)
     assert graph["node_names"][68] == "left_hip"

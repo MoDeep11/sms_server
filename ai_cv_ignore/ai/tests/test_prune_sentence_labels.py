@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
-    'prune_sentence_labels', Path(__file__).resolve().parents[1] / 'scripts/prune_sentence_labels.py')
+    'prune_sentence_labels', (Path(__file__).resolve().parents[3] / "ai") / 'scripts/prune_sentence_labels.py')
 pruner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pruner)
 

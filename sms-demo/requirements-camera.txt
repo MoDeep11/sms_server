@@ -1,0 +1,4 @@
+-r requirements.txt
+# Tested local Holistic API version. Use a fresh virtual environment.
+mediapipe==0.10.21
+opencv-contrib-python>=4.10,<4.12
