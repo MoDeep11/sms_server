@@ -1,6 +1,6 @@
 # CV 인수인계 — 신유원 역할 범위
 
-기준일: **2026-10-25 (Asia/Seoul)**. 현재 개발 기본 모델은 **TCN-CTC seed 42**다. BiLSTM·TCN의 정식 학습과 벤치마크는 완료됐고, ST-GCN은 구현·20문장 진단까지 진행했으나 gate 실패로 정식 학습을 시작하지 못했다. 모델 비교와 선택 근거는 [bench_mark.md](bench_mark.md), 노트북 실행법은 [sms-demo/README.md](sms-demo/README.md)를 먼저 읽는다.
+기준일: **2026-10-25 (Asia/Seoul)**. 현재 개발 기본 모델은 **TCN-CTC seed 42**다. BiLSTM·TCN의 정식 학습과 벤치마크는 완료됐다. ST-GCN의 이전 진단 실패는 보존했고, 같은 train20의 정규화 분리 진단에서 원래 gate(WER≤0.05)를 WER=0으로 통과해 **v2 정식 학습을 재개했다**. 모델 비교와 선택 근거는 [bench_mark.md](bench_mark.md), 노트북 실행법은 [sms-demo/README.md](sms-demo/README.md)를 먼저 읽는다. ST-GCN의 최신 실행 단계·완료 여부는 [v2 실행 보고서](ai/reports/ST-GCN_training_benchmark_v2.md)와 `ai/artifacts/sentence-stgcn-benchmark-v2/protocol/status.json`을 확인한다.
 
 ## 자료 범위와 확인 한계
 
@@ -85,6 +85,16 @@ python -m pytest ai_cv_ignore/ai/tests -q
 핵심 CV 소스·학습 실행기·현행 labels/graph·모델/데이터는 유지한다. 기존 테스트는 보관 위치에서도 현행 소스와 fixture를 찾도록 경로를 조정했다. 데모 원본은 저장소 `sms-demo/`, 실제 노트북 전달본은 형제 폴더 `aaa/sms-demo/`에 둔다. Git이 저장소 밖 형제 폴더를 추적할 수 없으므로 실행 코드와 생성기를 저장소 안에도 보존한다.
 
 다음 개발자는 먼저 TCN seed42로 NPZ 실행을 확인하고 실제 노트북 카메라/영상에서 MediaPipe domain 차이를 검증한다. ST-GCN은 `protocol/status.json`, `runs/diagnostic-overfit20-v2/history.json`, `reports/diagnostic-overfit20-v2.log`를 보고 gate 미달 원인을 분석한다. 진단 WER를 test 성능으로 쓰거나 gate를 사후 완화해 통과로 기록하지 않는다. 새 정식 campaign은 기존 실패 기록을 보존하고 별도 root/version으로 수행한다. 이후 동일 데이터·선택·동결 규칙으로 3 seeds 학습·export·latency·test를 완료해야 세 모델 최종 비교가 가능하다.
+
+### ST-GCN 재개 갱신 — 2026-10-25
+
+위 진단·기존 상태 스냅샷은 v1의 이력이다. 최신 작업은 별도 `ai/artifacts/sentence-stgcn-benchmark-v2/`에서 진행한다. 파일 이동을 반영한 코드 커밋은 `aa9495b`, 재개 전 모델56개 해시 보존 커밋은 `8893eee`다. 보관 위치에서 기존 테스트와 복구 인수 테스트 **114개**를 통과했다.
+
+기존 400epoch 진단의 가중치에 같은 train20·feature·정답·greedy를 적용하고, 진단에서만 dropout과 weight decay를 제거해 추가 1epoch에서 WER=0, exact=1을 확인했다. 원래 WER≤0.05 기준과 표본을 바꾸지 않았다. 이 진단 가중치는 정식 초기값이 아니다. 정식 모델은 dropout0.3·weight_decay1e-4·최대60epoch/patience10의 원래 조건에서 3seed를 각각 scratch로 학습한다.
+
+독립 작업은 `sms-stgcn-campaign-v2-20261025.service`다. 학습·val·실제 export/크기·독립3process latency·protocol 동결·test·export 품질 대조·최종 집계 순서로 실행한다. 새 보고서는 `ai/reports/`에 두고 보관 문서를 덮어쓰지 않는다. v1의 모델·실패 로그·기존 2026-10-25 benchmark-evidence 스냅샷은 과거 근거로 유지한다. 정식 품질·지연·배포 크기는 완료 산출물이 생기기 전까지 미측정이다.
+
+재개 확인 시점의 [실행 근거 스냅샷](ai/config/stgcn-resume-evidence-20261025.json)에는 진단 gate·기존과 동일한 feature hash·정식 seed42의 scratch 설정·학습 진행 로그를 별도로 저장했다. 이는 최종 평가 결과가 아니며 최신 진행은 v2의 원본 상태·history·log를 따른다.
 
 실제 서비스 통합은 `SentenceSession`의 입출력 계약을 기준으로 수행한다. 새로운 signer, 비수어/OOV, 응급·의료 문장, MediaPipe와 OpenPose의 paired 입력, 문장 종료 후 전체 응답 시간을 별도 검증해야 한다. 기존 recognition p95만으로 서비스 1초 목표 달성을 주장하지 않는다.
 

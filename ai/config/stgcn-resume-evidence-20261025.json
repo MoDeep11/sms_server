@@ -1,0 +1,70 @@
+{
+  "observed_kst": "2026-10-25T18:16:44.629426+09:00",
+  "status": {
+    "status": "running",
+    "step": "train-42",
+    "updated_utc": "2026-10-25T09:11:29.904948+00:00"
+  },
+  "latest_training_progress": {
+    "epoch": 1,
+    "seen_samples": 800,
+    "elapsed_seconds": 209.22676734799825
+  },
+  "campaign_root": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-stgcn-benchmark-v2",
+  "service": "sms-stgcn-campaign-v2-20261025.service",
+  "preservation_commit": "8893eee",
+  "implementation_commit": "aa9495b",
+  "regression_tests_passed": 114,
+  "diagnostic_gate": {
+    "sha256": "0325c61a7cbcbe1ba0927f0171b96ac38c5fab1f1191014a426e6f09baa51039",
+    "source_checkpoint_sha256": "c19e635cd44f510f685f1b4c32ed08ba8a5af734348cbc58d6c7e2fd384a7836",
+    "source_epoch": 400,
+    "recovery_epoch": 1,
+    "same_sample_ids": [
+      "NIA_SL_SEN0005_REAL01_F",
+      "NIA_SL_SEN0006_REAL01_F",
+      "NIA_SL_SEN0007_REAL01_F",
+      "NIA_SL_SEN0008_REAL01_F",
+      "NIA_SL_SEN0075_REAL01_F",
+      "NIA_SL_SEN0076_REAL01_F",
+      "NIA_SL_SEN0089_REAL01_F",
+      "NIA_SL_SEN0090_REAL01_F",
+      "NIA_SL_SEN0107_REAL01_F",
+      "NIA_SL_SEN0108_REAL01_F",
+      "NIA_SL_SEN0111_REAL01_F",
+      "NIA_SL_SEN0112_REAL01_F",
+      "NIA_SL_SEN0119_REAL01_F",
+      "NIA_SL_SEN0120_REAL01_F",
+      "NIA_SL_SEN0125_REAL01_F",
+      "NIA_SL_SEN0126_REAL01_F",
+      "NIA_SL_SEN0145_REAL01_F",
+      "NIA_SL_SEN0146_REAL01_F",
+      "NIA_SL_SEN0149_REAL01_F",
+      "NIA_SL_SEN0150_REAL01_F"
+    ],
+    "same_feature_set_sha256": "4fa06f9373631822376d06dddef038cf320934ccf46946acf99b553b8722ea00",
+    "wer": 0.0,
+    "sentence_exact_match": 1.0,
+    "diagnostic_only": true
+  },
+  "formal_seed42": {
+    "config_sha256": "a436038e1ac8860ff8c0232f63e63a4adf08b87fdd0f0069cba6cc63e2318d45",
+    "diagnostic_samples": 0,
+    "transfer": null,
+    "dropout": 0.3,
+    "epochs": 60,
+    "early_stopping": 10,
+    "feature_sets": {
+      "train": "30f2839f2a11fe42a86b968e809b86cbee8dcff1b5bfce02a8164cbf4e8ae6df",
+      "val": "7a66ac1ed825afcb7b7721aed45985a2ed3fa65a145bbbdcd07385e2444d7996"
+    },
+    "train_samples": 8262,
+    "val_samples": 1181
+  },
+  "common_contract_sha256": "1ee73705a9035f3207358d645a504e2884455d19b3d9dce2b843a9e9e3b60c2f",
+  "manifest_sha256": "7cac502e71ac176d71c5089128f63d80b7d011fd0006a03b324001c9a6be7852",
+  "formal_test_quality": null,
+  "final_latency": null,
+  "final_deployment_size": null,
+  "note": "Execution snapshot, not final benchmark; old v1 failure and prior benchmark-evidence snapshot remain unchanged."
+}
