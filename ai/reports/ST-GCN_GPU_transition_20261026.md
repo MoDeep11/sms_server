@@ -57,3 +57,17 @@ TITAN Xp는 Pascal 계열이다. PyTorch의 CUDA 12.8/12.9 빌드에서는 Pasca
 - CPU seed42가 먼저 끝나면 완료 가중치를 백업한 후 GPU gate를 기다린다. GPU 준비가 먼저 끝나더라도 seed42 완료 전에 다른 정식 seed를 시작하지 않는다.
 
 실측 증거가 생성된 뒤 최종 학습/벤치마크 보고서에 반영한다. 이 문서는 전환 설계와 위 시점의 실행 상태이며, GPU 검증이나 최종 benchmark 완료 보고서가 아니다.
+
+## 2026-10-26 10:42 KST: GPU 호환성 검증 완료
+
+- CUDA 패키지 다운로드·해시 검증·별도 환경 설치 및 `pip check`를 완료했다. Requirements 파일의 index 옵션이 로컬 설치에서 재다운로드를 유발한 문제를 `8532ae9`에서 수정했다. 이후 설치는 검증된 로컬 wheel만 사용했다.
+- PyTorch **2.9.1+cu126**, CUDA **12.6**, cuDNN **9.10.2**에서 **두 TITAN Xp(sm61) 모두 통과**했다.
+- 실제 train 문장 4개의 CPU/GPU logits 최대 절대 오차는 양쪽 카드 모두 **3.8146973e-5**였고 greedy gloss 배열이 일치했다.
+- 실제 최장 train 입력의 `[16,338,465]` 배치에서 CTC 역전파·gradient clipping·AdamW 갱신이 정상이며 GPU 최대 할당 메모리는 각 **4,468,790,784 bytes(약 4.16 GiB)**였다.
+- 최대 길이 단일 학습 step은 GPU0 **0.703초**, GPU1 **0.478초**였다. 소수의 호환성 시험 값이며 epoch 시간이나 최종 inference latency benchmark가 아니다.
+- optimizer/RNG 저장 후 다음 step을 재실행한 결과가 허용 오차 내에서 일치했다. GPU checkpoint를 기존 CPU용 PyTorch에서 로드하는 것도 통과했다.
+- 정식 실행과 같은 wrapper 및 GPU 한 장만 보이는 설정으로 각 카드에서 train20 진단을 2epoch 수행하고 완료 checkpoint 재개를 확인했다. 진단 지표는 정식 품질 성능으로 사용하지 않는다.
+- 실제 campaign 실행기의 `verify_gate()`도 최종 기록을 승인했다. seed42 CPU 완료·백업 후 seed123 GPU0 → seed2026 GPU1로 자동 진행할 준비가 끝났다. seed42가 끝나기 전에 다른 정식 seed를 시작하지 않는다.
+- 검증 증거: `ai/config/stgcn-gpu-compatibility-20261026.json`; 설치 버전: `ai/config/stgcn-gpu-runtime-freeze-20261026.txt`. 원본 gate SHA-256은 `123e22beac5098a48e1988c2affc85451e99cf610c31dfd47904a56381474f83`이다.
+
+GPU 검증을 통과했으며, 정식 세 seed 학습·test·최종 latency/size benchmark는 계속 진행 중이다.
