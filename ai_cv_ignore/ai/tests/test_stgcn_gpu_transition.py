@@ -123,3 +123,14 @@ def test_corrupt_wheel_is_rejected_before_publication_or_install(tmp_path, monke
     with pytest.raises(ValueError, match="SHA256 mismatch"):
         preparer.fetch_wheels()
     assert not (tmp_path / "sample.whl").exists()
+
+
+def test_offline_install_uses_verified_wheel_without_requirements_index_options(tmp_path):
+    wheel = tmp_path / "verified-torch.whl"
+    command = preparer.offline_install_command(wheel)
+    assert "--no-index" in command and str(wheel) in command
+    assert "-r" not in command and "--extra-index-url" not in command
+    assert not any(arg.startswith("http") for arg in command)
+    pins = [line for line in (SCRIPTS.parent / "config/stgcn-gpu-runtime-requirements.txt").read_text().splitlines()
+            if line and not line.startswith(("#", "--", "torch=="))]
+    assert all(pin in command for pin in pins)

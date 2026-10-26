@@ -190,6 +190,14 @@ def status(stage, **details):
     print(json.dumps(value, ensure_ascii=False), flush=True)
 
 
+def offline_install_command(wheel):
+    # Requirements-file index options can re-enable pip's index search.
+    # Pass only package pins and the verified wheel path to the offline install.
+    return [str(GPU_PYTHON), "-m", "pip", "install", "--no-index",
+            "--find-links", str(OUT), str(wheel),
+            "numpy==1.26.4", "pytest==8.4.2", "PyYAML==6.0.3"]
+
+
 def main():
     import fcntl
 
@@ -206,20 +214,7 @@ def main():
         ):
             raise ValueError("preserved official PyTorch wheel changed")
         status("installing")
-        subprocess.run(
-            [
-                str(GPU_PYTHON),
-                "-m",
-                "pip",
-                "install",
-                "--no-index",
-                "--find-links",
-                str(OUT),
-                "-r",
-                str(ROOT / "ai/config/stgcn-gpu-runtime-requirements.txt"),
-            ],
-            check=True,
-        )
+        subprocess.run(offline_install_command(wheel), check=True)
         subprocess.run([str(GPU_PYTHON), "-m", "pip", "check"], check=True)
         freeze = subprocess.check_output(
             [str(GPU_PYTHON), "-m", "pip", "freeze"], text=True
