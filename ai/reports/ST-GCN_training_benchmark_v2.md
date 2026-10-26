@@ -1,6 +1,6 @@
 # ST-GCN 문장 학습·테스트·벤치마크 v2 실행 기록
 
-- 확인 시각: **2026-10-25 18:11:29 KST**
+- 확인 시각: **2026-10-26 08:48:07 KST**
 - 현재 상태: **`running`**, 단계: **`train-42`**
 - 최종 완료 보고서가 아니다. 아래 상태와 단계는 실행기가 갱신하며 완료 후 실측 표로 대체한다.
 - 보존 커밋: `8893eee`. 구조 정리 후 기존 모델 56개와 v1 실패 기록을 보존했다.
@@ -16,7 +16,7 @@ AdamW lr3e-4/weight_decay1e-4, batch16, 최대60epoch/patience10. Multi val WER�
 
 | Seed | 저장된 epoch | Best multi val WER |
 |---|---:|---:|
-| 42 | 0 | 미측정 |
+| 42 | 22 | 0.10883280757097792 |
 | 123 | 0 | 미측정 |
 | 2026 | 0 | 미측정 |
 
@@ -35,3 +35,9 @@ AdamW lr3e-4/weight_decay1e-4, batch16, 최대60epoch/patience10. Multi val WER�
 - 실행기: `/home/modeep/aaa/sms_server/ai/scripts/run_sentence_stgcn_campaign.py`
 - Epoch별 최신 기록은 runs/stgcn/seed-*/history.json, epoch 내 진행은 reports/train-*.log에서 확인한다.
 - v1 결과·2026-10-25 기존 benchmark-evidence 스냅샷은 당시 기록으로 남기고 덮어쓰지 않는다.
+
+## GPU 전환
+
+seed42는 CPU에서 완료하고 best/last·optimizer/RNG를 보존한다. seed123은 TITAN Xp 0, seed2026은 TITAN Xp 1에서 순차 FP32 scratch 학습한다. 각 GPU의 실제 forward/CTC backward/optimizer 및 저장·재개 검증 통과가 필수다. GPU 진단 가중치는 정식 학습에 쓰지 않는다. 평가·export·latency는 기존 CPU 환경으로 유지한다.
+
+RAM feature cache만 128개로 제한한다. 데이터·batch16·학습 예산·선택 정책은 같다. GPU 전환은 training-hardware-transition.json에 별도 기록하며 원래 공통 계약을 수정하지 않는다.

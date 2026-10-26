@@ -1,5 +1,7 @@
 # ST-GCN 완료 점검 (2026-10-25 요청)
 
+2026-10-26 GPU 전환: 점검 대상은 `sms-stgcn-gpu-transition-20261026.service`다. 기존 서비스는 08:39 KST 메모리 부족으로 종료됐고 seed42의 epoch22를 CPU에서 복구했다. seed42 완료·best/last 백업 이후, 두 TITAN Xp 호환성 검증을 통과하면 seed123/2026을 각각 GPU0/1에서 순차 학습한다. 기존 공통 계약은 보존하고 전환 계약은 `protocol/training-hardware-transition.json`에 기록한다. 평가와 최종 CPU latency 조건은 유지한다.
+
 앱 예약 도구가 이 채팅에 제공되지 않아 서버 사용자 systemd timer로 10분마다 점검한다. 실행 중인 학습 코드·데이터·설정은 변경하지 않는다. 정상 진행은 로컬 checks.jsonl에만 기록하며 완료/실패/사용자 조치 필요 때만 데스크톱 알림을 요청한다. 데스크톱 알림 서버가 없으면 기록 파일이 근거다. 서버가 꺼져 있는 동안은 학습/점검이 실행되지 않는다. Persistent timer는 다음 사용자 세션에서 누락된 점검을 실행하지만 학습 서비스를 임의 재시작하지 않는다.
 
 진행 상태: `ai/artifacts/stgcn-handover-watch/state.json`, 매 점검 기록: `checks.jsonl`. 수동 확인은 저장소 루트에서 `.venv/bin/python ai_cv_ignore/monitoring/stgcn_watch.py --status`. 타이머는 `systemctl --user status sms-stgcn-handover.timer`, 중지는 `systemctl --user disable --now sms-stgcn-handover.timer`다.

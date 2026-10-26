@@ -1,7 +1,7 @@
 {
   "branch": "feat/cv-ai",
   "campaign": "ai/artifacts/sentence-stgcn-benchmark-v2",
-  "training_service": "sms-stgcn-campaign-v2-20261025.service",
+  "training_service": "sms-stgcn-gpu-transition-20261026.service",
   "timer": "sms-stgcn-handover.timer",
   "author_name": "kimwonshin",
   "author_email": "204710216+kimwonshin@users.noreply.github.com",

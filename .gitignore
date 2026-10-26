@@ -35,6 +35,7 @@ backend/out/
 # Python / FastAPI
 /.venv/
 ai/.venv/
+ai/.venv-gpu/
 ai/venv/
 ai/__pycache__/
 ai/**/__pycache__/
