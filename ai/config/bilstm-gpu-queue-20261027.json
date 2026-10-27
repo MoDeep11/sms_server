@@ -1,0 +1,24 @@
+{
+  "created_utc": "2026-10-27T12:41:25.498358+00:00",
+  "service": "sms-bilstm-gpu-campaign-20261027.service",
+  "runner": "/home/modeep/aaa/sms_server/ai/scripts/run_bilstm_gpu_campaign.py",
+  "predecessors": [
+    {
+      "status_path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-stgcn-gpu-seed42-v1/protocol/status.json",
+      "unit": "sms-stgcn-gpu-seed42-20261027.service"
+    },
+    {
+      "status_path": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-tcn-gpu-benchmark-v1/protocol/status.json",
+      "unit": "sms-tcn-gpu-campaign-20261027.service"
+    }
+  ],
+  "start_gate": "Both statuses must start with completed and BOTH services must be inactive; then require zero GPU compute processes and >=8000 MiB free on physical GPU1. Predecessor failure remains waiting.",
+  "training": "scratch CUDA FP32 seeds42/123/2026; same CPU learning configs, model, splits and feature hashes",
+  "output": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-bilstm-gpu-benchmark-v1",
+  "report": "/home/modeep/aaa/sms_server/ai/reports/BiLSTM_GPU_20261027.md",
+  "preservation_file": "/home/modeep/aaa/sms_server/ai/config/bilstm-gpu-preservation-20261027.json",
+  "tests": "26 passed: ai/tests/test_bilstm_gpu_campaign.py and ai_cv_ignore/ai/tests/test_tcn_gpu_campaign.py; CPU-only queue checks, CUDA acceptance deferred until all dependencies finish",
+  "stgcn_latency_note": "ST-GCN final report currently contains CPU inference latency despite CUDA training. Compare only common-device latency; do not mix its CPU latency with TCN/BiLSTM CUDA latency.",
+  "known_test_input_rejections": 1,
+  "training_reuse": "Do not initialize CUDA training from CPU weights; only resume this GPU run last.pt after interruption. Existing CPU artifacts untouched."
+}

@@ -194,7 +194,9 @@ def gpu_acceptance():
     model, checkpoint = load_sentence_checkpoint(BASELINE / "runs/tcn/seed-42/best.pt", torch.device("cpu"))
     dataset = SentenceFeatureDataset(MANIFEST, "val", checkpoint["gloss_to_id"])
     batch = collate_sentences([dataset[i] for i in (0, 12, 32, 65)])
-    with torch.inference_mode():
+    # This model is subsequently used for backward in the stress probe. CUDA
+    # normalization can cache tensors created here, so keep normal tensors.
+    with torch.no_grad():
         cpu_logits = model(batch["features"], batch["frame_mask"])
         cpu_loss = float(ctc_loss(cpu_logits, batch, torch.device("cpu")).mean())
         model.to(device)

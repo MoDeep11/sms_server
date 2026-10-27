@@ -1,0 +1,9 @@
+{
+  "updated_utc": "2026-10-27T12:38:56.827877+00:00",
+  "reason": "Acceptance-only no_grad replaces inference_mode before backward on same model; fixes CUDA cached inference tensor failure. No training/prediction has started. No model/data/learning/selection/metric change.",
+  "previous_contract_sha256": "ae5281e43d2550590b13797be7a3f4e0f5343b31ffa5410f44563c90b89704e5",
+  "amended_contract_sha256": "25eb2f686598c58081f1e7093ea07bcb2fdfe4cb48cb7f413ee43dff94a798eb",
+  "changed_keys": [
+    "runner_sha256"
+  ]
+}
