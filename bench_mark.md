@@ -1,114 +1,97 @@
-# 문장 수어 모델 벤치마크와 선택
+# 문장 수어 모델 최종 벤치마크와 개발 기본 모델
 
-기준일: **2026-10-25 (Asia/Seoul)**. **이번 인수인계의 기본 실행·개발 모델은 TCN-CTC, seed 42로 선택한다.** 완료된 두 모델의 WER가 비슷한 수준이고 TCN의 측정 CPU 지연과 배포 크기가 더 작기 때문이다. BiLSTM은 평균 token Macro F1과 seed 안정성이 더 좋으므로 대안으로 보존한다. **ST-GCN은 정식 학습·벤치마크 미완료이므로 세 모델 최종 승자 확정은 보류**한다. 이 선택은 이번 정리에서 실측값을 보고 한 운영상 판단이며, 과거에 사전 등록된 모델 승자 결정으로 소급하지 않는다.
+갱신 시각: **2026-10-27T17:30:00+09:00**. 세 모델의 3-seed 학습·검증·export·속도/크기 측정·test·export 품질 대조를 모두 확인했다. **개발 기본 모델은 TCN seed 42**다. 세 모델 모두 원천 입력 QA 실패 1개를 포함한 `completed_with_input_failure` 상태다.
 
-**ST-GCN 재개 갱신:** 같은 train20의 정규화 분리 진단에서 원래 WER≤0.05 gate를 WER=0으로 통과해 v2 정식 campaign을 재개했다. 진단 가중치는 정식 초기값으로 사용하지 않고 기존 조건의 scratch 3seed를 실행한다. 최신 상태는 [v2 실행 보고서](ai/reports/ST-GCN_training_benchmark_v2.md)를 따른다. 아래 ST-GCN 실패 분석·근거 스냅샷은 이전 v1의 기록이며, 새 정식 test/벤치마크 수치가 생기기 전까지 기존 비교 표의 미측정 값은 유지한다.
+## 근거와 선택 규칙
 
-## 근거와 상태
+실측값의 기계 판독 원본은 [최종 근거 스냅샷](ai/config/benchmark-evidence-final.json)에 있다. 각 원본 summary 경로와 SHA-256, seed별 지표·공통 계약 hash를 함께 보존했다. 모델 가중치·데이터·전체 예측과 raw latency는 `ai/artifacts/`에 있으며 Git 제외 대상이다.
 
-사용자가 제공한 [노션 페이지](https://app.notion.com/p/39b7bd56bab180f1bbd5f48a55e8cee7?source=copy_link)는 Notion 연결에서 `object_not_found (404)`, 웹에서 접근 불가였다. 따라서 노션의 최종 결정은 확인하지 못했다. 아래는 저장소의 설계 문서와 실제 산출물을 대조한 결과다.
+설계와 과거 기록: [BiLSTM](ai_cv_ignore/BiLSTM!!!.md), [TCN](ai_cv_ignore/TCN!!!.md), [ST-GCN](ai_cv_ignore/ST-GCN!!!.md), [ST-GCN v2 최종 보고서](ai_cv_ignore/ai/reports/ST-GCN_training_benchmark_v2.md). v1 실패와 복구는 삭제하지 않고 별도 이력으로 남겼다.
 
-- 설계: [TCN!!!.md](ai_cv_ignore/TCN!!!.md), [BiLSTM!!!.md](ai_cv_ignore/BiLSTM!!!.md), [ST-GCN!!!.md](ai_cv_ignore/ST-GCN!!!.md), [공통 벤치마크 설계](ai_cv_ignore/bench_marking!!!.md).
-- 완료 기록: [BiLSTM 결과](ai_cv_ignore/BiLSTM_training_benchmark.md), [TCN 결과](ai_cv_ignore/TCN_training_benchmark.md). 설계상의 목표·예상치는 실측값으로 쓰지 않았다.
-- ST-GCN의 [이전 진행 기록](ai_cv_ignore/ST-GCN_training_benchmark.md)은 ‘진행 중’으로 끝나지만 실제 `protocol/status.json`은 **2026-10-24 09:36 KST 실패**다. 상태 파일을 우선한다.
-- 기계 판독 가능한 [근거 스냅샷](ai/config/benchmark-evidence-20261025.json)에 원본 summary/status/history 경로·SHA-256·seed별 집계와 상태를 보존했다. 전체 원본은 서버 `ai/artifacts/`에 있고 Git 제외 대상이다.
+사용자 지정 [노션 페이지](https://app.notion.com/p/39b7bd56bab180f1bbd5f48a55e8cee7?source=copy_link)는 이전 조사에서 접근 불가였으므로 노션의 별도 팀 결정이나 개인별 담당 귀속까지 확인한 문서는 아니다.
 
-| 모델 | 확인한 상태 | 실제 구조 |
-|---|---|---|
-| BiLSTM | 2026-10-23 19:50:56 KST 완료, 입력 QA 실패 1개 포함 | bidirectional hidden256, 2층, dropout .3 + CTC |
-| TCN | 2026-10-24 03:24:43 KST 완료, 입력 QA 실패 1개 포함 | non-causal residual dilated TCN, width256, 6 blocks, k3, dilation 1/2/4/8/16/32, RF253 + CTC |
-| ST-GCN | 20문장 진단 gate 실패, 정식 3-seed run·test·latency 없음 | canonical74 graph, node64, 4 blocks, temporal k9/dilation 1/2/4/8, RF121, global128/fusion256 + CTC |
+선택은 **validation multi-gloss WER 평균의 최솟값 + 0.01(절대 WER)** 이내인 후보에서 seed42 CPU recognition p95 → 배포 bytes → val WER 순으로 정한다. 이 규칙은 ST-GCN 최종 결과가 생기기 전에 [점검 설정](ai_cv_ignore/monitoring/watch-config.json)에 저장했다. 기존 두 모델 test를 이미 본 이력이 있어 세 모델 최초 실험 전체의 사전등록으로 소급하지 않는다. Test 점수로 모델·seed를 재튜닝하지 않았고 기본 seed42를 유지했다.
 
-TCN 구현은 `TCN!!!.md`의 **6 blocks/k3**다. 공통 설계의 4/k9 제안으로 학습했다고 기록하지 않는다. ST-GCN의 활성 parameter 354,133개는 구조 확인 수치이며 학습 성능·실측 배포 크기·속도를 대신하지 않는다.
+품질 근접 후보: BiLSTM, TCN. 위 선택은 후속 개발의 운영상 기본값이며 모든 품질 항목에서의 우월성이나 서비스 배포 인증을 뜻하지 않는다. Macro F1·seed 변동·희소 gloss recall도 함께 검토한다.
 
-## 공통 평가 조건
+## 공통 조건
 
-새 문장 50 gloss + blank, 자연 문장 전체 `[T,465]`, 정면 F의 source-backed closed 입력을 사용했다. Train 8,262 / val 1,181 / test 1,187문장, 그중 두 gloss 이상은 7,637 / 1,091 / 1,099문장이다. Train은 REAL01~16 중 06/08 제외, val은 REAL06/08, test는 REAL17/18이다. 고정 seed는 42/123/2026이고 **기본 실행 seed 42는 test 전에 정했다.**
+새 문장 50 gloss + blank, canonical74/common2d74의 전체 문장 `[T,465]`, 정면 F source-backed closed 입력이다. Train/val/test=8,262/1,181/1,187문장, multi-gloss=7,637/1,091/1,099문장. Train은 REAL01~16 중 REAL06/08 제외, val은 REAL06/08, test는 REAL17/18이다.
 
-BiLSTM·TCN은 동일 manifest·NPZ·reference·50개 ID map·scratch 정책을 사용했다. AdamW lr3e-4, weight decay1e-4, batch16, 최대60epoch/patience10, gradient clipping1.0, augmentation/scheduler 없음이다. Best checkpoint 선택은 **multi-gloss val WER → 전체 val WER → 이른 epoch**, decoder는 greedy다. 모델별 frozen protocol과 공통 계약의 hash 자체가 모두 같다는 뜻은 아니며 입력·평가 계약의 일치를 검사한 비교다.
+Seeds42/123/2026을 scratch로 학습했다. AdamW lr3e-4/weight decay1e-4, batch16, 최대60epoch/patience10, clipping1.0, augmentation/scheduler 없음. Best는 multi val WER → 전체 val WER → 이른 epoch로 정했고 greedy CTC decoder를 사용했다. ST-GCN의 복구 진단 가중치는 정식 초기값으로 사용하지 않았다.
 
-WER는 corpus `(S+D+I)/N`, exact match는 전체 gloss 배열의 완전 일치율이다. Token Macro F1은 Levenshtein 정렬 TP/FP/FN을 corpus에 합산한 뒤 reference support가 있는 gloss들의 F1 평균이다. 순서·반복과 삽입/삭제 오류를 보존한다. 아래 `±`는 **3개 seed의 평균 ± 표본 표준편차(ddof=1)**이고 값은 0~1 척도다. `1-WER`를 일반 Accuracy라고 부르지 않는다.
+BiLSTM은 hidden256/2층 양방향, TCN은 width256/6블록/k3/dilations1,2,4,8,16,32/RF253, ST-GCN은 canonical74 graph/node64/4블록/k9/dilations1,2,4,8/RF121/global128/fusion256이다. TCN의 실제 6/k3 구조와 과거 공통 제안의 4/k9를 구분한다.
 
-## Validation — multi-gloss
+WER=(S+D+I)/reference tokens. Macro F1은 Levenshtein 정렬 TP/FP/FN을 corpus에 합산한 뒤 reference support가 있는 gloss들의 F1 평균이다. Exact는 전체 gloss 배열의 완전 일치율이다. 아래는 seed3개의 평균±표본 표준편차(ddof=1), 0~1 척도다. `1-WER`를 일반 Accuracy라고 부르지 않는다.
 
-| 모델 | WER ↓ | Token Macro F1 ↑ | Sentence exact ↑ |
+## Validation
+
+| 모델 / scope | WER ↓ | 정렬 token Macro F1 ↑ | Sentence exact ↑ |
 |---|---:|---:|---:|
-| BiLSTM | 0.003768 ± 0.000923 | 0.997178 ± 0.001074 | 0.986862 ± 0.003219 |
-| TCN | 0.004732 ± 0.001985 | 0.993593 ± 0.006042 | 0.984112 ± 0.005964 |
-| ST-GCN | 미측정 | 미측정 | 미측정 |
+| BiLSTM / closed_multi | 0.003768 ± 0.000923 | 0.997178 ± 0.001074 | 0.986862 ± 0.003219 |
+| TCN / closed_multi | 0.004732 ± 0.001985 | 0.993593 ± 0.006042 | 0.984112 ± 0.005964 |
+| ST-GCN / closed_multi | 0.092271 ± 0.001366 | 0.877307 ± 0.005069 | 0.690498 ± 0.002946 |
+| BiLSTM / closed_all | 0.004109 ± 0.000926 | 0.996981 ± 0.001017 | 0.986452 ± 0.003053 |
+| TCN / closed_all | 0.004879 ± 0.001798 | 0.993504 ± 0.005715 | 0.984476 ± 0.005104 |
+| ST-GCN / closed_all | 0.097757 ± 0.001651 | 0.870548 ± 0.005185 | 0.688964 ± 0.001763 |
+| BiLSTM / closed_single | 0.018519 ± 0.006415 | 0.984990 ± 0.005358 | 0.981481 ± 0.006415 |
+| TCN / closed_single | 0.011111 ± 0.011111 | 0.990552 ± 0.009094 | 0.988889 ± 0.011111 |
+| ST-GCN / closed_single | 0.329630 ± 0.016973 | 0.854515 ± 0.008732 | 0.670370 ± 0.016973 |
 
-BiLSTM은 평균 validation WER/F1과 변동성에서 우세하다. TCN을 품질의 모든 항목에서 더 좋은 모델로 해석하지 않는다.
+## 최종 test
 
-## 최종 test 품질
-
-| 모델 / scope | WER ↓ | Token Macro F1 ↑ | Sentence exact ↑ |
+| 모델 / scope | WER ↓ | 정렬 token Macro F1 ↑ | Sentence exact ↑ |
 |---|---:|---:|---:|
-| BiLSTM / multi (1,099문장) | 0.012951 ± 0.002423 | 0.991443 ± 0.002097 | 0.957537 ± 0.006950 |
-| TCN / multi (1,099문장) | 0.012342 ± 0.002638 | 0.988789 ± 0.007732 | 0.960874 ± 0.009500 |
-| BiLSTM / all (1,187문장) | 0.013510 ± 0.001766 | 0.990536 ± 0.002996 | 0.957877 ± 0.004378 |
-| TCN / all (1,187문장) | 0.012575 ± 0.002604 | 0.988410 ± 0.007177 | 0.962089 ± 0.008916 |
-| BiLSTM / single (88문장) | 0.037879 ± 0.036529 | 0.956288 ± 0.036441 | 0.962121 ± 0.036529 |
-| TCN / single (88문장) | 0.022727 ± 0.011364 | 0.979854 ± 0.013117 | 0.977273 ± 0.011364 |
-| ST-GCN / 모든 scope | 미측정 | 미측정 | 미측정 |
+| BiLSTM / closed_multi | 0.012951 ± 0.002423 | 0.991443 ± 0.002097 | 0.957537 ± 0.006950 |
+| TCN / closed_multi | 0.012342 ± 0.002638 | 0.988789 ± 0.007732 | 0.960874 ± 0.009500 |
+| ST-GCN / closed_multi | 0.112647 ± 0.009149 | 0.852794 ± 0.007208 | 0.636033 ± 0.020987 |
+| BiLSTM / closed_all | 0.013510 ± 0.001766 | 0.990536 ± 0.002996 | 0.957877 ± 0.004378 |
+| TCN / closed_all | 0.012575 ± 0.002604 | 0.988410 ± 0.007177 | 0.962089 ± 0.008916 |
+| ST-GCN / closed_all | 0.116068 ± 0.008433 | 0.851685 ± 0.007988 | 0.643359 ± 0.017878 |
+| BiLSTM / closed_single | 0.037879 ± 0.036529 | 0.956288 ± 0.036441 | 0.962121 ± 0.036529 |
+| TCN / closed_single | 0.022727 ± 0.011364 | 0.979854 ± 0.013117 | 0.977273 ± 0.011364 |
+| ST-GCN / closed_single | 0.265152 ± 0.032804 | 0.825329 ± 0.041751 | 0.734848 ± 0.032804 |
 
-Multi WER 평균 차이는 TCN이 약 **0.000608(0.0608%p)** 낮다. 이 차이를 통계적 우월성으로 주장하지 않는다. paired bootstrap/독립 신규 signer 검증은 이 문서에서 추가 수행하지 않았다. TCN의 test multi F1은 BiLSTM보다 낮고 seed 변동은 크다.
+## Seed별 품질·속도·크기
 
-### Seed별 test와 자원
+CPU eager FP32, batch1, 동시 요청1, intra-op4/inter-op1, 동일 validation 실제 T 분포다. 독립3 process, 길이별 warmup20/측정100을 사용했다. p50/p95는 process별 통계의 중앙값이다. Recognition은 RAM 특징 이후 전송+forward+decode이며 model-only는 별도 forward로 측정했다.
 
-지연은 CPU eager FP32, batch1, 동시 요청1, intra-op4/inter-op1, 같은 validation 실제 T 분포에서 측정했다. 각 숫자는 독립 3개 process의 recognition p50/p95 중앙값이다. 각 길이 구간 warmup20/측정100을 사용했다. Recognition은 RAM 특징 이후 입력 전송+forward+decode이며 model-only는 별도 forward로 측정한다. 노트북에서 이번에 실행한 예제 소요시간을 공식 표에 섞지 않았다.
-
-| 모델 / seed | Best/실행 epoch | Multi test F1 | Multi test WER | Recognition p50 / p95 ms | Active params | 배포 MiB |
+| 모델 / seed | Best/실행 epoch | Test multi WER | Test multi F1 | Recognition p50 / p95 ms | Active params | 배포 MiB |
 |---|---:|---:|---:|---:|---:|---:|
-| BiLSTM / 42 | 20/30 | 0.992267 | 0.015645 | 8.205 / 10.744 | 3,084,757 | 11.841 |
-| BiLSTM / 123 | 35/45 | 0.993003 | 0.012256 | 8.205 / 10.722 | 3,084,757 | 11.841 |
-| BiLSTM / 2026 | 38/48 | 0.989059 | 0.010952 | 8.208 / 10.751 | 3,084,757 | 11.841 |
-| TCN / 42 | 25/35 | 0.994811 | 0.010952 | 6.113 / 7.052 | 2,501,845 | 9.646 |
-| TCN / 123 | 6/16 | 0.980070 | 0.015385 | 6.137 / 7.103 | 2,501,845 | 9.646 |
-| TCN / 2026 | 33/43 | 0.991486 | 0.010691 | 6.158 / 7.090 | 2,501,845 | 9.646 |
-| ST-GCN | 정식 run 없음 | 미측정 | 미측정 | 미측정 | 354,133 (구조만) | 미측정 |
+| BiLSTM / 42 | 20/30 | 0.015645 | 0.992267 | 8.205 / 10.744 | 3,084,757 | 11.841 |
+| BiLSTM / 123 | 35/45 | 0.012256 | 0.993003 | 8.205 / 10.722 | 3,084,757 | 11.841 |
+| BiLSTM / 2026 | 38/48 | 0.010952 | 0.989059 | 8.208 / 10.751 | 3,084,757 | 11.841 |
+| TCN / 42 | 25/35 | 0.010952 | 0.994811 | 6.113 / 7.052 | 2,501,845 | 9.646 |
+| TCN / 123 | 6/16 | 0.015385 | 0.980070 | 6.137 / 7.103 | 2,501,845 | 9.646 |
+| TCN / 2026 | 33/43 | 0.010691 | 0.991486 | 6.158 / 7.090 | 2,501,845 | 9.646 |
+| ST-GCN / 42 | 54/60 | 0.115254 | 0.852933 | 39.493 / 61.708 | 354,133 | 1.475 |
+| ST-GCN / 123 | 56/60 | 0.120209 | 0.845517 | 40.467 / 61.821 | 354,133 | 1.475 |
+| ST-GCN / 2026 | 51/60 | 0.102477 | 0.859931 | 40.368 / 62.204 | 354,133 | 1.475 |
 
-MiB는 optimizer를 제외한 실제 TorchScript와 vocabulary/preprocessing/decoder 배포 파일의 bytes 합이다. 중복 audit용 inference weights는 제외한다. 학습 checkpoint의 크기나 프로세스 RAM을 배포 크기로 쓰지 않는다. Seed42 p95의 process 범위는 BiLSTM 10.302~10.902ms, TCN 7.019~7.188ms다. model-only p95는 각각 11.405/9.389ms이고 recognition과 별도 실행한 측정이다.
+배포 MiB는 실제 TorchScript와 vocabulary/preprocessing/decoder의 bytes 합이며 중복 audit용 inference weights·optimizer·프로세스 RAM을 제외한다. p95 process 범위와 model-only 수치는 최종 근거 JSON에 보존했다.
 
-### Seed별 multi-gloss 오류 분해
-
-| 모델 / seed | S | D | I | Reference tokens |
+| 모델 / seed | S | D | I | Multi reference tokens |
 |---|---:|---:|---:|---:|
-| bilstm / 42 | 29 | 10 | 21 | 3835 |
-| bilstm / 123 | 18 | 10 | 19 | 3835 |
-| bilstm / 2026 | 8 | 30 | 4 | 3835 |
-| tcn / 42 | 7 | 15 | 20 | 3835 |
-| tcn / 123 | 12 | 21 | 26 | 3835 |
-| tcn / 2026 | 12 | 14 | 15 | 3835 |
+| BiLSTM / 42 | 29 | 10 | 21 | 3835 |
+| BiLSTM / 123 | 18 | 10 | 19 | 3835 |
+| BiLSTM / 2026 | 8 | 30 | 4 | 3835 |
+| TCN / 42 | 7 | 15 | 20 | 3835 |
+| TCN / 123 | 12 | 21 | 26 | 3835 |
+| TCN / 2026 | 12 | 14 | 15 | 3835 |
+| ST-GCN / 42 | 290 | 127 | 25 | 3835 |
+| ST-GCN / 123 | 348 | 82 | 31 | 3835 |
+| ST-GCN / 2026 | 310 | 64 | 19 | 3835 |
 
-## ST-GCN 진단 결과를 정식 결과와 구분
+## 선택한 파일과 해석 한계
 
-`runs/diagnostic-overfit20-v2/history.json`은 400epoch, 실제 train 20문장의 진단이다. 최저 WER는 **2/38 = 0.0526316**으로 요구 gate **≤0.05**를 통과하지 못했다. 마지막 train-subset exact match는 0.9지만 이는 validation/test 일반화 지표가 아니다. 이후 정식 seed42/123/2026 학습, export 동등성, 공통 latency, test 평가, 최종 summary가 없다. `.done.json`의 하위 명령 종료 표시는 campaign gate 통과를 의미하지 않으며 최상위 `status.json`은 `failed`다.
+기본 checkpoint: `ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/best.pt`.
+기본 배포 파일: `ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/model-scripted.pt`.
+Checkpoint SHA-256: `3ab88074657215bc2eecc53a22fdeccb88154db96589be4b921d1da9dcaf0863`. 실행법은 [노트북 데모 안내](sms-demo/README.md)를 따른다. 세 모델 정식 seed42를 시험할 수 있으며 test 점수를 보고 특정 seed만 골라 대표값으로 쓰지 않는다.
 
-따라서 ST-GCN의 학습 진단 가중치로 데모를 실행할 수 있다는 사실과 ‘학습·벤치마크가 끝난 세 번째 모델’은 구분해야 한다. 진단 데이터·기록을 보존하고 새 campaign으로 문제를 해결한 뒤 동일 규약으로 비교해야 한다.
+ST-GCN v1의 train20 진단은 400epoch 최저 WER=2/38=0.0526316으로 gate≤0.05를 실패했다. v2는 같은 표본·feature·reference·greedy에서 진단만 dropout/weight decay를 제거해 추가1epoch WER0을 확인했다. 정식3seed는 원래 정규화 조건에서 모두 scratch다. 진단 성공을 test 성능으로 바꿔 적지 않았다.
 
-## 선택한 모델과 사용할 파일
+공통 test `NIA_SL_SEN0734_REAL17_F`의 19프레임/5.534초(3.433fps) 원천 QA 실패1개는 삭제·다른 각도로 교체·gate 완화 없이 빈 예측으로 전체1,187개 점수에 포함했다. 실제 추론은1,186개, 거부율 약0.084%다.
 
-현 단계는 **TCN seed42를 노트북 실행·후속 통합의 기본 모델로 선택**한다. Seed42 기준으로 BiLSTM보다 recognition p95가 약 **34%**, 배포 파일이 약 **19%** 작고 활성 parameter도 약 **19%** 적다. 완료된 모델의 평균 multi WER는 비슷한 범위에 있다. 반면 validation·평균 test Macro F1·seed 안정성이 중요한 용도에서는 BiLSTM을 함께 검토한다. 더 좋은 test seed만 사후 선택하지 않고 기존의 기본 seed42 정책을 유지한다.
+Test signer는2명이고 이전 단어 평가 이력이 있다. 새로운 signer, 원천 없는 OOV/full-domain, 실제 MediaPipe, 의료·응급 문장, 희소/critical gloss recall, 통계적 paired 비교는 추가 검증이 필요하다. 49단어 분류 F1이나 318어휘 coverage를 문장 WER와 혼합하지 않는다.
 
-```text
-# 기본 TCN checkpoint (데모용)
-ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/best.pt
-# 기본 TCN 배포 artifact
-ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/model-scripted.pt
-# 대안 BiLSTM
-ai/artifacts/sentence-benchmark-v1/runs/bilstm/seed-42/best.pt
-# ST-GCN — 진단 시험에만 사용
-ai/artifacts/sentence-stgcn-benchmark-v1/runs/diagnostic-overfit20-v2/best.pt
-```
-
-TCN seed42 checkpoint SHA-256: `3ab88074657215bc2eecc53a22fdeccb88154db96589be4b921d1da9dcaf0863`. TorchScript는 `[B,T,465]`와 lengths를 입력받아 logits/output lengths를 반환하므로 export 폴더의 vocabulary/decoder 계약으로 CTC decode한다. `SentenceSession`은 checkpoint를 읽어 배열을 반환한다. 노트북 실행은 [데모 안내](sms-demo/README.md)를 따른다.
-
-## 결과의 한계와 후속 확정 조건
-
-고정 test `NIA_SL_SEN0734_REAL17_F` 한 개는 19프레임/5.534초(3.433fps)로 QA를 실패했다. 해당 표본을 삭제·교체하거나 FPS gate를 낮추지 않고 **모델 추론 없이 빈 예측**으로 1,187개 점수에 포함했다. 모델 추론은 1,186개이며 입력 거부율은 약0.084%다. 두 완료 상태는 `completed_with_input_failure`다.
-
-Test signer는 2명이고 이전 단어 실험에서 평가한 이력이 있다. 제한된 50-gloss·source-backed closed 범위이며 source가 없는 OOV를 포함한 full-domain 성능이 아니다. 318-gloss 어휘 커버리지, 49단어 Accuracy/F1, 현재 문장 WER를 하나의 성능 표로 합치지 않는다. 희소 gloss별 recall과 critical recall은 별도 검토해야 하며 모든 의료·응급 표현에 대한 성능을 보증하지 않는다.
-
-Session E2E·영상 landmark 추출·클라이언트 네트워크 시간은 **미측정**이다. 위 지연으로 문장 종료 후 1초 서비스 목표 달성을 선언하지 않는다. 모델은 OpenPose 특징으로 학습했고 노트북 카메라는 MediaPipe를 사용하므로 domain 차이를 확인해야 한다.
-
-세 모델 최종 결정을 확정하려면 ST-GCN 정식 3-seed campaign 완료, 동일 표본·입력 실패 정책·decoder·장치의 비교, 새로운 signer/실제 MediaPipe 입력과 E2E 평가가 필요하다. 제공된 노션의 접근도 복구해 팀의 기존 선택·담당 이력과 대조한다. 이 문서는 미측정 값을 만들거나 ST-GCN 진단 성공을 가정하지 않는다.
+Session E2E·영상 landmark 추출·네트워크 지연은 미측정이다. Recognition p95로 문장 종료 후1초 서비스 보장을 선언하지 않는다. 세 모델은 문장 종료 후 전체 입력을 인식하는 non-causal 모델이며 자연어 생성·자동 경계·스트리밍 확정 출력은 별도 과제다.

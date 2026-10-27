@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 RUNS = {
     "bilstm": "sentence-benchmark-v1",
     "tcn": "sentence-tcn-benchmark-v1",
-    "stgcn": "sentence-stgcn-benchmark-v1",
+    "stgcn": "sentence-stgcn-benchmark-v2",
 }
 
 
