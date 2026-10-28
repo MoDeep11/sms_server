@@ -2,6 +2,8 @@
 
 BiLSTM·TCN·ST-GCN의 정식 GPU 학습 seed42와 모델별 confidence 보정 파일, 공통 질문 판별기를 사용하는 독립 실행 패키지다. 입력은 한 문장이고 출력은 순서 있는 gloss 배열이다. 자연스러운 한국어 문장과 음성 생성은 별도 LLM/TTS 단계다.
 
+**배포 기본 모델은 TCN seed42**다. 저장소의 `ai/config/cv-deployment.json`을 패키지의 기본값에 반영한다. 원래 개발 기준 선택은 BiLSTM이며 변경 이유와 정확도 비교는 `bench_mark_final.md`에 기록했다. 세 모델은 각 실행 파일로 계속 비교할 수 있다.
+
 ## 패키지 준비
 
 서버의 `sms_server` 루트에서 15fps 평가 완료 후 실행한다. GitHub에는 모델 가중치와 데이터가 포함되지 않으므로 서버 산출물이 필요하다.
@@ -19,10 +21,10 @@ python3 -m venv .venv
 source .venv/bin/activate
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python test_bilstm.py --sample
 python test_tcn.py --sample
+python test_bilstm.py --sample
 python test_stgcn.py --sample
-python test_bilstm.py --sample-question
+python test_tcn.py --sample-question
 ```
 
 Windows에서 python3가 없으면 `py -3.11` 또는 설치된 `python`을 사용한다. `--sample`은 일반 문장 예제이고 `--sample-question`은 질문 예제다. 두 예제 모두 REAL08 개발 데이터이며 새 독립 테스트 사례가 아니다. 정답과 hash는 `model-manifest.json`에 있으며 정답은 추론에 전달하지 않는다. 배포 runtime에는 학습용 scikit-learn이 필요하지 않다.
@@ -37,6 +39,8 @@ Windows에서 python3가 없으면 `py -3.11` 또는 설치된 `python`을 사�
 - `status`: `ok`, `needs_review`, `invalid_input`. 낮은 confidence 때문에 gloss를 삭제하거나 LLM으로 추측해 채우지 않는다.
 
 보정은 기존 OpenPose15fps 데이터에서 수행했다. 성공한 예제가 새 사용자·새 문장 조합·새 카메라 환경에서 같은 성능을 보장하지는 않는다. 성능과 한계는 저장소 루트 `bench_mark_final.md`를 따른다.
+
+TCN의 문장 confidence 검토 threshold는 0.99다. 기존 OpenPose Test에서 수락 비율 76.58%, 수락 문장 완전 일치율 99.45%였다. threshold 미달은 `needs_review`로 표시하고 출력 gloss는 보존한다. 이 상태를 음성 출력 전에 어떻게 처리할지는 서비스가 정해야 한다. 토큰 confidence가 높아도 누락/순서 오류까지 해결되지는 않는다. 질문 확률은 별도 값이며 현재 판정 threshold는 약 0.19743이다.
 
 ## 웹캠과 동영상
 

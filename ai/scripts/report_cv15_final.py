@@ -15,7 +15,13 @@ def main():
     summary=json.loads((experiment/'reports/summary.json').read_text())
     if not summary['status'].startswith('completed'):raise ValueError('Experiment incomplete')
     names={'bilstm':'BiLSTM','tcn':'TCN','stgcn':'ST-GCN'}
-    default=summary['selection']['default_model'];selected=names[default]
+    deployment=json.loads((ROOT/'ai/config/cv-deployment.json').read_text())
+    default=deployment['default_model'];selected=names[default]
+    benchmark_selected=names[summary['selection']['default_model']]
+    deployed=next(r for r in summary['rows'] if r['model']==default and r['seed']==42)
+    deployed_acceptance=deployed['calibration']['acceptance']
+    accepted_n=round(deployed_acceptance['coverage_all']*deployed['quality']['all']['sentences'])
+    accepted_correct=round(deployed_acceptance['exact_accuracy_accepted']*accepted_n)
     experiment_label=str(experiment.relative_to(ROOT)) if experiment.is_relative_to(ROOT) else str(experiment)
     development_comparison=', '.join(f"{names[r['model']]}{r['mean_multi_wer']:.6f}" for r in summary['selection']['candidates'])
     delta=summary['latency']['bilstm']['cv_result']['p95_ms']['process_median']-summary['latency']['tcn']['cv_result']['p95_ms']['process_median']
@@ -64,9 +70,13 @@ def main():
 
 ## 1. 최종 선택과 완료 범위
 
-**기본 모델은 {selected} seed42**다. REAL08 개발 데이터의 다중 gloss WER를3seed 평균으로 비교하고 F1을 보조 기준으로 선택했다. Test로 모델·seed·threshold를 고르지 않았다. 기본 seed는42를 유지했다.
+**배포 기본 모델은 {selected} seed42**다. 정확도를 우선한다는 사용자 요청에 따라 완료된 결과 검토 후 변경했다. [배포 설정](ai/config/cv-deployment.json)을 문서와 데모 패키지 생성에 함께 적용한다. 가중치·보정기·판정 threshold는 변경하지 않았다.
 
-개발 multi WER 평균은 {development_comparison}이었다. 기본 모델은 품질을 우선하고 TCN은 속도/크기 대안으로 보존한다. 최종 CV 처리 p95의 BiLSTM-TCN 차이는약{delta:.2f}ms로3초 예산의약{delta/3000*100:.2f}%다. 이 상대 비용만으로 전체3초 달성을 보장하지 않으며, 다른 동시 요청·장치에서의 자원 제약은 별도 확인한다. Test F1 차이의 통계적 유의성이나 모든 항목에서의 우월성을 주장하지 않는다.
+배포 대상 seed42의 전체 Test 문장 완전 일치율은 TCN 97.64%, BiLSTM 96.97%이고, 기존 검토 threshold를 통과한 문장 정확도는 TCN 99.45%, BiLSTM 98.34%다. 단, 수락 비율은 각각 76.58%, 96.38%로 다르므로 같은 처리 비율에서의 우열을 뜻하지 않는다. TCN은 오역 억제를 우선하되 검토 요청이 늘어나는 선택이다. 이 수락률·정확도는 OpenPose 평가 범위에 한정된다.
+
+반면 **3seed 평균 multi F1·WER·문장 완전 일치는 BiLSTM이 더 좋다.** 개발 multi WER 평균은 {development_comparison}이었으며, 원래 개발 기준의 선택은 {benchmark_selected}이었다. 이 실험 선택과 동결 기록은 보존한다. TCN을 모든 정확도 지표의 1위로 해석하지 않는다. 현재 배포 변경은 Test 결과가 공개된 뒤의 사용자 결정이므로, TCN을 개발 데이터만으로 최종 선택했거나 Test가 선택에 전혀 관여하지 않았다고 주장하지 않는다. 새 독립 평가가 필요하다.
+
+최종 CV 처리 p95의 BiLSTM-TCN 차이는 약 {delta:.2f}ms다. 속도와 크기는 부가 이점이며 정확도 우선 선택의 주된 근거로 삼지 않는다. 전체 3초 달성이나 모델 간 통계적 유의성을 주장하지 않는다.
 
 최종 경로는 **OpenPose15fps 관측 → 좌표 보간으로 기존 모델의30fps 시간축 복원 → 문장 CTC+신뢰도 보정 / 별도 질문 판별기 → CV Result**다. 세 gloss 모델의 기존 GPU 가중치를 그대로 사용했으며 전체 재학습은 하지 않았다. 질문 분류기와 신뢰도 보정기만 별도로 학습했다.
 
@@ -79,7 +89,7 @@ def main():
 - 공통 Train/Validation/Test=8,262/1,181/1,187문장. Test multi=1,099문장. Train 수행자14명, val REAL06/08, test REAL17/18이다.
 - 질문 정답은 사용자가 확인한 정책을 적용했다. 의문형 표시가 있으면 문장 전체 질문, 없거나 비어 있으면 비질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)의 annotation/label hash를 검증했다.
 - 질문 양성은 train216/val32/test31개다. 전체279개 중277개는 단일 gloss, 다중 gloss는2개다. Test 질문31개는 모두 단일 gloss다.
-- 질문 분류기는 Train만 학습한다. **REAL06은 confidence/질문 점수 보정**, **REAL08은 후보/threshold/기본 모델 선택**에 사용했다. 보정과 모델 선택을 마친 profile hash를 동결한 후 Test를 평가했다.
+- 질문 분류기는 Train만 학습한다. **REAL06은 confidence/질문 점수 보정**, **REAL08은 후보/threshold/원래 실험 기본 모델 선택**에 사용했다. profile hash를 동결한 후 Test를 평가했다. 이후 배포 기본값 변경은 위 별도 설정에 기록했다.
 - 기존 gloss checkpoint는 과거 val 전체로 선택한 자산이고 Test 관측 이력도 있다. 이번 작업을 새 독립 미관측 test나 전체 실험의 최초 사전등록으로 주장하지 않는다. 개발 확장 이력은 protocol에 남겼다.
 - Train/Test 수행자·sample ID·촬영 단위 ID·원천 경로는 겹치지 않는다. 이는 manifest 식별자 감사이며 원본 MP4 전체의 hash/영상 내용을 전량 대조한 것은 아니다. Test1,187개 중1,186개의 정답 gloss 배열은 Train에도 있다. 익숙한 문장 구성의 새 수행자 평가이며 새 조합 일반화는 제한적이다.
 - 원천 QA 실패 `NIA_SL_SEN0734_REAL17_F`는 기존 정책대로 빈 gloss 예측으로 분모에 포함했다. 유효 특징/질문 출력은1,186개이며 QA 거부는1개다.
@@ -117,6 +127,18 @@ CTC greedy의 non-blank 발생별 점수와 배열의 CTC log probability 등을
 {chr(10).join(calibration)}
 
 보정 전후 값이 모든 모델·모든 지표에서 개선된다고 보장하지 않는다. 보정값은 이 OpenPose15fps/시간축복원/decoder/가중치 조합에 묶인 점추정이다. 다른 수행자·카메라·MediaPipe에 대한 정답 확률 보장은 없다. 보정 불가·도메인 불일치·입력 거부는 null로 구분한다. 저신뢰 때문에 토큰을 삭제하거나 LLM으로 추측해 채우지 않는다.
+
+### 배포 TCN의 confidence 해석
+
+`confidence=0.99`는 해당 평가 조건에서 **전체 gloss 배열이 내용과 순서까지 맞을 가능성**에 대한 추정이다. 수어 의미가 99% 전달됐다는 비율이나 모든 사용자에게 보장되는 정확도가 아니다. 단어 평균을 문장 확률로 쓰지 않으며, 질문 여부의 확률도 아니다. 단어 점수가 높아도 gloss 누락이나 배열 순서 오류로 문장이 틀릴 수 있다.
+
+CTC에서 blank를 제외한 각 출력 발생의 log 점수·최저 점수·1/2위 점수 차이·발생 길이·입력 길이·출력 개수를 토큰 보정기에 넣는다. 문장 보정기는 토큰 점수 요약·최저 점수·출력/입력 길이·blank 비율·entropy·예측 배열의 CTC log probability·관측 프레임 비율을 사용한다. REAL06의 정답과 비교해 로지스틱 보정기를 학습하며 실제 추론에는 정답을 전달하지 않는다. 보정은 출력 gloss를 고치거나 재학습하지 않고 점수 해석을 조정한다.
+
+TCN seed42의 문장 Brier는 0.02018→0.01968, ECE10은 0.01959→0.01148이다. ECE10은 10개 확률 구간의 평균 예측값과 실제 정답률 차이를 표본 수로 가중한 값이며, 1.15%p의 구간 평균 오차가 개별 문장의 ±1.15%p 오차 보장은 아니다. 토큰 Brier는 0.00477→0.00355, ECE10은 0.01388→0.00225다. 문장 보정의 Brier 개선은 작고, 문장 ROC-AUC는 0.9067→0.8538로 낮아졌으므로 오답을 점수순으로 찾는 능력까지 개선됐다고 주장하지 않는다.
+
+기존 REAL08 기준 threshold는 {deployed_acceptance['threshold']:.2f}다. OpenPose Test 전체 1,187건 중 {accepted_n}건이 수락되고 그중 {accepted_correct}건이 완전 일치했다. 즉 수락 정확도 {deployed_acceptance['exact_accuracy_accepted']*100:.2f}%이며 {accepted_n-accepted_correct}건은 threshold를 통과해도 틀렸다. 나머지 {1187-accepted_n}건은 threshold 미달 또는 QA 실패다. 현재 runtime은 저신뢰를 `needs_review`로 표시하고 gloss를 함께 반환한다. 이 상태를 실제 통역 확정/음성 출력에서 어떻게 처리할지는 호출하는 서비스가 적용해야 한다. 이번 변경이 이를 자동 차단하는 backend 정책을 추가한 것은 아니다.
+
+`question_confidence`는 별도 질문 양성 확률이다. 현재 질문 threshold는 0.197430이므로 0.22여도 `is_question=true`가 될 수 있다. 이는 질문 F1 기준 개발 선택이며 고신뢰 질문 판정을 뜻하지 않는다. MediaPipe 카메라/영상에는 문장·토큰 보정 confidence와 question_confidence를 null로 반환하고 원점수만 실험용으로 제공한다.
 
 ## 6. 학습형 is_question 결과
 
@@ -157,7 +179,7 @@ MediaPipe 경로는15fps 목표, PTS 우선/불가 시 FPS 추정, 실제 도착
 ## 완료한 작업
 
 - 기존 OpenPose 정규화 좌표 캐시를 시간 기준15fps로 선택하고 delta를 다시 계산했다. 원천/기존 결과를 덮어쓰지 않았다. 직접15fps와 시간축복원 경로를 세 모델3seed로 비교했다.
-- 기존 GPU 학습 가중치는 유지했다. 개발 데이터에서 시간축복원이 유리함을 확인하고 기본 모델을 선택한 뒤 Test를 평가했다.
+- 기존 GPU 학습 가중치는 유지했다. 개발 데이터의 원래 선택은 {benchmark_selected}였고 Test 평가 후 사용자 요청으로 배포 기본값을 {selected} seed42로 변경했다. [배포 설정](ai/config/cv-deployment.json)과 실험 동결 기록을 구분한다.
 - 사용자 확인 정책으로 문장 질문 라벨10,630개를 준비했다. 표시 없음/빈 속성은 비질문, 의문형 tag는 문장 전체 질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)을 확인한다.
 - 질문 모델은 Train14명으로 학습했다. REAL06은 점수 보정, REAL08은 모델/threshold 선택, REAL17/18은 평가다. 선택 질문 모델은 `{q['selected']}`다.
 - 모델별 토큰·문장 confidence 보정과 검토 threshold를 추가했다. 토큰 점수는 CTC 발생별이며 blank/반복을 구분한다.
@@ -177,10 +199,10 @@ python sms-demo/prepare_demo.py --output /새/경로/sms-demo
 패키지 폴더에서 Python3.10~3.12 가상환경을 만들고 requirements를 설치한다.
 
 ```bash
-python test_bilstm.py --sample
 python test_tcn.py --sample
+python test_bilstm.py --sample
 python test_stgcn.py --sample
-python test_bilstm.py --sample-question
+python test_tcn.py --sample-question
 ```
 
 카메라/영상은 `requirements-camera.txt`를 추가 설치하고 `--camera 0` 또는 `--video 파일.mp4`를 사용한다. Space 시작/종료, r 초기화, q/ESC 종료다. 상세 옵션과 null/검토 상태 의미는 [데모 안내](sms-demo/README.md)에 있다.

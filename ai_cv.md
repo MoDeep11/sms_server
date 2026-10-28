@@ -1,11 +1,11 @@
 # CV 개발 인수인계 — 15fps 최종 통합
 
-갱신: **2026-10-28 19:42 KST**. 기본 모델 **BiLSTM seed42**. **15fps 관측→보간된30fps 모델 시간축→문장 CTC+confidence/질문 판별** 경로를 사용한다. 선택 근거·성능·한계는 [최종 벤치마크](bench_mark_final.md), 원본 수치는 [evidence](ai/config/cv15-final-evidence.json)를 따른다.
+갱신: **2026-10-28 19:42 KST**. 기본 모델 **TCN seed42**. **15fps 관측→보간된30fps 모델 시간축→문장 CTC+confidence/질문 판별** 경로를 사용한다. 선택 근거·성능·한계는 [최종 벤치마크](bench_mark_final.md), 원본 수치는 [evidence](ai/config/cv15-final-evidence.json)를 따른다.
 
 ## 완료한 작업
 
 - 기존 OpenPose 정규화 좌표 캐시를 시간 기준15fps로 선택하고 delta를 다시 계산했다. 원천/기존 결과를 덮어쓰지 않았다. 직접15fps와 시간축복원 경로를 세 모델3seed로 비교했다.
-- 기존 GPU 학습 가중치는 유지했다. 개발 데이터에서 시간축복원이 유리함을 확인하고 기본 모델을 선택한 뒤 Test를 평가했다.
+- 기존 GPU 학습 가중치는 유지했다. 개발 데이터의 원래 선택은 BiLSTM였고 Test 평가 후 사용자 요청으로 배포 기본값을 TCN seed42로 변경했다. [배포 설정](ai/config/cv-deployment.json)과 실험 동결 기록을 구분한다.
 - 사용자 확인 정책으로 문장 질문 라벨10,630개를 준비했다. 표시 없음/빈 속성은 비질문, 의문형 tag는 문장 전체 질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)을 확인한다.
 - 질문 모델은 Train14명으로 학습했다. REAL06은 점수 보정, REAL08은 모델/threshold 선택, REAL17/18은 평가다. 선택 질문 모델은 `logistic-C0.01`다.
 - 모델별 토큰·문장 confidence 보정과 검토 threshold를 추가했다. 토큰 점수는 CTC 발생별이며 blank/반복을 구분한다.
@@ -25,10 +25,10 @@ python sms-demo/prepare_demo.py --output /새/경로/sms-demo
 패키지 폴더에서 Python3.10~3.12 가상환경을 만들고 requirements를 설치한다.
 
 ```bash
-python test_bilstm.py --sample
 python test_tcn.py --sample
+python test_bilstm.py --sample
 python test_stgcn.py --sample
-python test_bilstm.py --sample-question
+python test_tcn.py --sample-question
 ```
 
 카메라/영상은 `requirements-camera.txt`를 추가 설치하고 `--camera 0` 또는 `--video 파일.mp4`를 사용한다. Space 시작/종료, r 초기화, q/ESC 종료다. 상세 옵션과 null/검토 상태 의미는 [데모 안내](sms-demo/README.md)에 있다.

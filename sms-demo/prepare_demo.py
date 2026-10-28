@@ -79,10 +79,18 @@ def prepare(server: Path, output: Path, experiment: Path | None = None) -> dict:
                      'cv_result.py','build_sentence_features.py','build_sentence_manifest.py',
                      'aihub_openpose_adapter.py','extract_mediapipe.py','webcam_demo.py']:
             shutil.copy2(runtime/name,runtime_target/name)
-        default_model = json.loads((experiment_root/'selection.json').read_text())['default_model']
+        deployment_path = server/'ai/config/cv-deployment.json'
+        deployment = json.loads(deployment_path.read_text()) if deployment_path.is_file() else None
+        default_model = deployment['default_model'] if deployment else summary['selection']['default_model']
+        if default_model not in EXPERIMENTS or (deployment and deployment['default_seed'] != 42):
+            raise ValueError('Unsupported deployment model/seed')
         inventory = {"default_model": default_model, "default_seed": 42, "models": {},'input_fps':15,
                      'source':'aihub_openpose','cv_result_schema':'cv-result-v2',
                      'benchmark_summary_sha256':digest(experiment_root/'reports/summary.json')}
+        inventory['benchmark_selected_model'] = summary['selection']['default_model']
+        if deployment:
+            shutil.copy2(deployment_path, staging/'cv-deployment.json')
+            inventory['deployment_config_sha256'] = digest(staging/'cv-deployment.json')
         for model, checkpoint, status, profile in assets:
             destination = staging / "models" / model / "best.pt"
             destination.parent.mkdir(parents=True)
