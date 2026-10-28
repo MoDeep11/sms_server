@@ -193,11 +193,14 @@ def enriched_result(features: np.ndarray, logits: torch.Tensor, id_to_gloss: dic
     observed = float((features[:, 296:370] > .5).any(1).mean())
     scores = ctc_scores(logits, id_to_gloss, observed)
     in_domain = source == 'aihub_openpose'
-    sentence_confidence = portable_probability(profile.get('sentence_calibrator'), scores['sequence_features']) if in_domain else None
+    # User deployment policy: return the existing OpenPose calibrator estimate
+    # for MediaPipe too, while explicitly retaining its unvalidated status.
+    estimates_available = source in ('aihub_openpose', 'mediapipe')
+    sentence_confidence = portable_probability(profile.get('sentence_calibrator'), scores['sequence_features']) if estimates_available else None
     tokens = []
     for token in scores['tokens']:
         tokens.append({k: v for k, v in token.items() if k not in ('score_features', 'token_id')})
-        tokens[-1]['confidence'] = portable_probability(profile.get('token_calibrator'), token['score_features']) if in_domain else None
+        tokens[-1]['confidence'] = portable_probability(profile.get('token_calibrator'), token['score_features']) if estimates_available else None
         clock = 30. if profile.get('input_adaptation')=='restore30' else 15.
         tokens[-1]['ctc_emission_time_sec']=[v/clock for v in token['ctc_emission_span']]
     qfeatures, quality = question_summary(features,profile['question'].get('feature_version',QUESTION_FEATURE_VERSION))
@@ -206,16 +209,17 @@ def enriched_result(features: np.ndarray, logits: torch.Tensor, id_to_gloss: dic
         qscore = portable_probability(profile['question']['calibrator'], logit_score(qscore))
     question = qscore >= profile['question']['threshold'] if qscore is not None else None
     threshold = profile.get('abstention_threshold')
-    needs_review = (not scores['tokens'] or not in_domain or sentence_confidence is None
+    needs_review = (not scores['tokens'] or not estimates_available or sentence_confidence is None
                     or (threshold is not None and sentence_confidence < threshold))
     return {'schema_version': 'cv-result-v2', 'glosses': scores['predicted_glosses'],
             'predicted_glosses': scores['predicted_glosses'], 'token_confidences': tokens,
             'raw_score': scores['raw_score'], 'confidence': sentence_confidence,
             'sentence_confidence': sentence_confidence, 'confidence_scope': 'sentence_exact_match',
-            'calibration_status': ('calibrated_openpose15' if sentence_confidence is not None else
+            'calibration_status': ('calibrated_openpose15' if in_domain and sentence_confidence is not None else
+                                   'transferred_openpose15_unvalidated' if source=='mediapipe' and sentence_confidence is not None else
                                    'out_of_domain' if not in_domain else 'insufficient_calibration_data'),
             'is_question': question, 'question_score': qscore,
-            'question_confidence': qscore if in_domain else None,
+            'question_confidence': qscore if estimates_available else None,
             'question_status': ('insufficient_face_data' if question is None else
                                 'ok' if in_domain else 'experimental_domain_transfer'),
             'question_model': profile['question']['name'], 'input_source': source,

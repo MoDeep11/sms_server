@@ -59,9 +59,7 @@ class InferenceWorker:
                     result.update(is_question=None, question_confidence=None, question_score=None,
                                   question_status='disabled')
                 if preview:
-                    result.update(confidence=None, sentence_confidence=None,
-                                  calibration_status='partial_not_calibrated', status='needs_review')
-                    for token in result['token_confidences']:token['confidence'] = None
+                    result.update(calibration_status='partial_not_calibrated', status='needs_review')
                 if time.monotonic() > deadline:raise InferenceDeadline('Inference completed after deadline')
                 result.update(queue_wait_ms=(started-queued)*1000,
                               inference_latency_ms=(time.monotonic()-started)*1000,

@@ -197,7 +197,7 @@ class StreamManager:
         l=self.limits
         return pb.Capabilities(video_fps=15,max_frames_per_chunk=l.max_frames_per_chunk,
             personal_expression_calibration=False,preview_enabled=l.preview_enabled,
-            camera_confidence_calibrated=False,automatic_camera_finalization=False,
+            camera_confidence_calibrated=False,automatic_camera_finalization=True,
             max_frames_per_utterance=l.max_frames,max_message_bytes=l.max_message_bytes,
             idle_timeout_sec=l.idle_timeout_sec,max_width=l.max_width,max_height=l.max_height,
             max_pixels=l.max_pixels,max_jpeg_bytes=l.max_jpeg_bytes,max_utterance_bytes=l.max_utterance_bytes,

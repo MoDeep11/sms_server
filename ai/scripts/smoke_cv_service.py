@@ -25,25 +25,33 @@ def main():
     try:
         normal=replay(f'127.0.0.1:{port}',a.video,preview=True)
         disabled=replay(f'127.0.0.1:{port}',a.video,non_manual=False)
+        def result_of(run):
+            final=run['final']
+            assert final['type'] in ('CV_RESULT','FALLBACK')
+            if final['type']=='FALLBACK':
+                assert final['fallback']['reason']!='UNCALIBRATED_DOMAIN'
+                return final['fallback']['diagnostic_result']
+            return final['result']
         for run in (normal,disabled):
-            assert run['final']['type']=='FALLBACK'
-            assert run['final']['fallback']['reason']=='UNCALIBRATED_DOMAIN'
-            result=run['final']['fallback']['diagnostic_result']
-            assert 'confidence' not in result and 'question_confidence' not in result
-            assert all('confidence' not in token for token in result['token_confidences'])
+            result=result_of(run)
+            assert 0<=result['confidence']<=1
+            assert result['calibration_status']=='TRANSFERRED_OPENPOSE15_UNVALIDATED'
+            assert all(0<=token['confidence']<=1 for token in result['token_confidences'])
             assert result['input_frames']==run['frames'], 'Rounded15fps captures must not be lost'
             assert result['model_frames']==2*result['input_frames']-1
-        assert disabled['final']['fallback']['diagnostic_result']['question_status']=='QUESTION_DISABLED'
-        assert 'is_question' not in disabled['final']['fallback']['diagnostic_result']
+        assert result_of(disabled)['question_status']=='QUESTION_DISABLED'
+        assert 'is_question' not in result_of(disabled) and 'question_confidence' not in result_of(disabled)
+        assert 0<=result_of(normal)['question_confidence']<=1
         partial=[e for e in normal['events'] if e['type']=='PARTIAL_RESULT']
-        assert partial and all('confidence' not in e['result'] for e in partial)
+        assert partial and all(0<=e['result']['confidence']<=1 for e in partial)
         assert all(e['result']['calibration_status']=='PARTIAL_NOT_CALIBRATED' for e in partial)
         payload={'status':'passed','normal':normal,'question_disabled':disabled,
                  'partial_count':len(partial),'scope':'Two execution paths for one MP4, not an accuracy/latency benchmark.'}
         a.output.parent.mkdir(parents=True,exist_ok=True)
         with a.output.open('x') as handle:json.dump(payload,handle,ensure_ascii=False,indent=2)
         print(json.dumps({'status':'passed','frames':normal['frames'],'partial_count':len(partial),
-            'glosses':normal['final']['fallback']['diagnostic_result']['glosses'],
+            'glosses':result_of(normal)['glosses'], 'confidence':result_of(normal)['confidence'],
+            'final_type':normal['final']['type'],
             'flush_roundtrip_ms':[normal['flush_roundtrip_ms'],disabled['flush_roundtrip_ms']]},ensure_ascii=False))
     finally:server.stop(0).wait();servicer.close()
 

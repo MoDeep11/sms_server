@@ -58,5 +58,12 @@
     "archived": "cv_ai_ignore/tests/test_sentence_video_selection.py",
     "original_sha256": "49da0a8d164c1b3e40d69766886d5238ca15b470faf167fe080f503c80b19569",
     "archived_sha256": "a8c617fc734e65b36b8f1cc5116385867ed9383d54bad45a6915a09d92f1562e"
+  },
+  {
+    "original": "ai/src/cv_pipeline/cv_result.py",
+    "archived": "cv_ai_ignore/runtime_snapshots/cv15-final-v2/cv_result.py",
+    "kind": "historical_snapshot_before_confidence_transfer",
+    "original_sha256": "c734e8599ba4e037cdf90a10529bb09dda9315cc4a874dd1b921849b4c251cf9",
+    "archived_sha256": "c734e8599ba4e037cdf90a10529bb09dda9315cc4a874dd1b921849b4c251cf9"
   }
 ]

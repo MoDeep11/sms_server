@@ -12,10 +12,10 @@
 | P1-A | 완료 | JPEG bytes 추출기·문장별 tracker·UTC 정수 시각·nearest-grid 15fps 처리 |
 | P1-B | 완료 | 공유 모델 worker, 순서/중복/누락/취소/TTL/FLUSH·종료 처리 |
 | P1-C/D | CV 측 완료 | gRPC Health/Stream, 품질 FALLBACK, 질문 disabled, 제한/계측 |
-| P2 | 선택 기능 구현, 기본 비활성 | 명시적 Preview, 변경 가능한 prefix gloss, 확률 미제공, 최종/취소 우선 |
+| P2 | 선택 기능 구현, 기본 비활성 | 명시적 Preview, 변경 가능한 prefix gloss·confidence 추정값/미검증 표시, 최종/취소 우선 |
 | P3 | 미완료·후속 품질 과제 | MediaPipe 전체 데이터 평가/보정, 질문 데이터/성능 개선, 개인 표정 calibration |
 
-검증: 기존 176개 + 신규 27개 = **203개 통과**. 실제 한 MP4를 일반/질문 비활성 경로로 재생했고 각 92프레임→183개 모델 프레임을 확인했다. 일반 경로의 preview13개, 최종 gloss `여기/명동/지하철`, confidence 미설정과 `FALLBACK(UNCALIBRATED_DOMAIN)`을 확인했다. 프레임 촬영 시각 반올림으로 정상15fps 일부가 누락되던 문제를 서비스 sampler에서 수정했다. 기존 benchmark 캐시와 모델/profile은 변경하지 않았다.
+검증: 기존 176개 + 신규 28개 = **204개 통과**(confidence 반환 정책 변경 및 원래 OpenPose 출력 일치 검사 포함). 실제 한 MP4를 일반/질문 비활성 경로로 재생했고 각 92프레임→183개 모델 프레임을 확인했다. 일반 경로의 preview13개, 최종 gloss `여기/명동/지하철`, confidence 미설정과 `FALLBACK(UNCALIBRATED_DOMAIN)`을 확인했었다. 이후 사용자 요청으로 기존 보정기의 confidence 반환 및 전이/미검증 표시 정책으로 변경했다. 현재 실행 검증은 아래 연결 안내와 검증 기록을 따른다. 프레임 촬영 시각 반올림으로 정상15fps 일부가 누락되던 문제를 서비스 sampler에서 수정했다. 기존 benchmark 캐시와 모델/profile은 변경하지 않았다.
 
 실행·backend 전달 안내는 [contracts/README.md](contracts/README.md), 정확한 실행 근거는 [서비스 검증 기록](ai/config/cv-service-verification.json)을 참고한다. 위 영상 시험은 인식 정확도 벤치마크나 전체 3초 서비스 보장이 아니다. 문서의 나머지 부분은 원래 구현 계획과 후속 연동 요구를 함께 보존한다.
 
@@ -42,7 +42,7 @@ STOMP 연결·인증·공통 Request/Response 봉투·응답 순번·DB 저장 A
 | 준비 | `/ready` 요청 후 `READY` | `START_SESSION` 성공 후 `SESSION_READY` |
 | 순번 | 문장별 청크 순번 | 세션별 공통 요청 `sequence`; CV 프레임 순번과 구분 |
 | 응답 | top-level `type`, `requestId` | `success/data/error`, `data.type/status/result` |
-| 저신뢰 기준 | confidence < 0.60 | OpenPose TCN 기존 검토 기준은 0.99; 미검증 MediaPipe에는 적용 불가 |
+| 저신뢰 기준 | confidence < 0.60 | OpenPose TCN 기존 검토 기준은 0.99; 사용자 요청으로 MediaPipe에도 기존 보정기 점수·기존 0.99 기준 사용, 미검증 여부는 정보로 표시 |
 | 지연 목표 | COMMIT→FINAL/FALLBACK 3초 | FLUSH→최종 응답 3초를 연동 목표로 측정; CV 단독 수치로 보장하지 않음 |
 
 `utteranceId`, CONTROL action, status의 세부 값, SIGN_FRAME payload 구조는 사용자가 제공한 공통 표에 없는 **제안**이다. backend/frontend와 proto를 동결할 때 확정한다. 이 합의 전에도 CV runtime 분리·JPEG 추출기·리플레이 검증은 진행할 수 있다.
@@ -235,7 +235,7 @@ CV 내부 상태 제안은 `IDLE → RECEIVING → FINALIZING → FINALIZED`이�
 
 - TCN 문장 confidence는 전체 gloss 배열 완전 일치의 보정 추정이다. 토큰 평균, 자연어 번역 정답률, 전체 서비스 성공 확률과 구분한다.
 - **OpenPose 평가 경로:** TCN seed42 기존 threshold=0.99. 전체 Test 1,187건 중 909건 수락, 904건 완전 일치. 이 조건은 새로운 입력 일반화 보장이 아니다.
-- **MediaPipe 웹캠 경로:** 문장/토큰 보정 confidence는 미제공, `calibration_status=out_of_domain`. raw_score를 confidence에 복사하거나 출처 태그를 바꿔 우회하지 않는다.
+- **MediaPipe 웹캠 경로:** 기존 OpenPose 보정기의 문장/토큰 confidence를 반환하고 `calibration_status=transferred_openpose15_unvalidated`를 표시한다. raw_score를 confidence에 복사하거나 출처 태그를 바꾸지 않는다.
 - 첨부본의 0.60은 서비스 초안값이다. 0.99를 0.60으로 내리거나 null을 0/1로 바꿔 수락률을 맞추지 않는다. 향후 다른 정책은 개발 데이터의 coverage/정확도 곡선으로 평가한다.
 
 ### 9.2 1차 서비스 품질 정책 제안
@@ -245,10 +245,10 @@ CV 내부 상태 제안은 `IDLE → RECEIVING → FINALIZING → FINALIZED`이�
 | `invalid_input` / 빈 gloss / 손·어깨 관측 부족 | 최종 통역 확정 불가 | `FALLBACK`, 입력 품질 사유 |
 | OpenPose 검증 입력, confidence < 0.99 | 검토 필요 | 정확도 우선 모드에서 `FALLBACK` |
 | OpenPose 검증 입력, confidence ≥ 0.99, QA 통과 | CV 단계 통과 | downstream 처리 후 `SIGN_TO_SPEECH_RESULT` 가능 |
-| MediaPipe, 보정 범위 밖 | 확률 기준 자동 확정 근거 없음 | 기본 정확도 우선 모드 `FALLBACK`; 개발 preview는 실험용으로 제공 |
+| MediaPipe, 보정 범위 밖 | 기존 보정기의 추정 confidence와 미검증 정보 반환 | 미검증만으로 차단하지 않음. QA/기존 threshold에 따라 CV_RESULT 또는 FALLBACK |
 | 질문 관측 불가/분석 비활성 | 질문 정보 미제공 | gloss 통과 여부와 분리; 질문 어미를 강제하지 않음 |
 
-**중요한 출시 제약:** 위 정확도 우선 정책을 지금 그대로 적용하면 정상적인 MediaPipe 웹캠 입력도 보정 부재로 자동 통역 확정되지 않는다. 이를 현재 완성된 웹캠 서비스라고 보고하지 않는다. 마감 시 실행 데모는 명시적인 실험 모드에서 preview를 보여주는 범위로 두고, 자동 확정 출시는 MediaPipe 검증·보정 이후로 둔다. 실험 모드를 켜도 정답 확률을 만들어 표시하지 않는다.
+**현재 사용자 결정:** MediaPipe confidence 검증은 사용자(CV 담당자)의 단순 후속 고려사항이다. confidence 반환·API 연동의 필수 선행조건이나 미검증 상태만의 차단 조건으로 두지 않는다. 기존 보정기의 추정값을 제공하고 검증 상태를 함께 표시한다. 이 변경은 MediaPipe 정량 검증 완료를 뜻하지 않는다. [implementation_problem.md](implementation_problem.md)에 담당·현재 정책·추후 검토 방법을 기록했다.
 
 `FALLBACK`은 처리 가능한 품질 결과이므로 `success=true`로 제안하고, 처리 오류는 `ERROR(success=false)`로 구분한다. `observedConfidence`가 없을 수 있으므로 protobuf presence + reason을 사용한다. 공통 result schema에 이를 표현할 필드가 필요하다. 내부 reason 예시는 `INSUFFICIENT_LANDMARKS`, `EMPTY_RECOGNITION`, `LOW_CONFIDENCE`, `UNCALIBRATED_DOMAIN`이며 확정된 외부 error code가 아니다.
 
@@ -257,7 +257,7 @@ CV 내부 상태 제안은 `IDLE → RECEIVING → FINALIZING → FINALIZED`이�
 현재 질문 분류기는 얼굴 시간 변화의 경량 로지스틱 모델이다. Test TP15/FP20/FN16/TN1135, 양성 F1=45.45%다. 전체 질문 279개 중 다중 gloss 질문은 2개이며 Test 질문은 모두 단일 gloss다. 일반 문장 의문문 이해 성능으로 해석하지 않는다.
 
 - API에는 optional `isQuestion`, 질문 점수/보정 상태를 함께 전달한다. gloss confidence와 곱하거나 둘 중 하나로 대체하지 않는다.
-- MediaPipe에서 질문 예측/점수는 실험용, 질문 확률은 미제공이다. 질문 모델은 TCN 선택과 독립적이다.
+- MediaPipe에서도 유효한 질문 예측/점수를 반환하고 전이/미검증 상태를 표시한다. 질문 모델은 TCN 선택과 독립적이다.
 - `nonManualFeaturesEnabled=false`이면 질문 결과를 미제공 + `disabled`로 설정한다. 현재 `enriched_result`에는 이 스위치가 없으므로 서버 어댑터/후처리 옵션을 추가해야 한다.
 - 이 옵션 때문에 gloss 모델 입력의 얼굴 20개 점을 지우지 않는다. 학습 때 사용한 465차원 feature 계약은 유지한다. 얼굴 분석 자체를 금지하는 의미로 합의한다면 별도 feature/model 평가가 필요하다.
 - 질문 분류기 오답이 전체 통역 문장의 의미를 강제로 바꾸지 않게 downstream에 보조 정보로 전달한다.
@@ -278,7 +278,7 @@ API의 **사용자 표정 calibration**과 이미 수행한 **통계적 confiden
 - **P2 선택:** 누적된 전체 prefix를 읽기 전용 snapshot으로 재추론해 임시 gloss를 보낸다. `SentenceSession.finish()`는 reset하므로 preview 용도로 직접 호출하지 않는다. `predict_preview()` 또는 별도 버퍼 snapshot 경로를 만든다.
 - preview는 미리 정한 간격으로 제한하고 backlog가 있으면 오래된 preview 작업을 합친다. **원본 프레임과 최종 추론은 버리지 않는다.** 최종 작업이 preview보다 우선한다.
 - `isFinal=false`, `utteranceId`, `processedRequestSequence`, `resultRevision` 제안을 포함한다. 같은 문장 안에서 오래된 결과를 폐기하고 확정 결과 이후 preview를 보내지 않는다.
-- prefix confidence는 완성 문장으로 학습된 보정기를 검증 없이 적용하지 않는다. 임시 gloss와 상태를 제공하고 문장 확률은 미제공한다.
+- 사용자 요청으로 prefix에도 기존 보정기의 confidence 추정값을 제공하고 `PARTIAL_NOT_CALIBRATED`/`is_final=false`를 표시한다. 최종 문장 정확도의 보장값으로 표현하지 않는다.
 - CV의 임시 gloss를 자연스러운 `partialText`로 직접 번역했다고 표기하지 않는다. 텍스트 생성이 필요하면 downstream 별도 책임으로 연결한다.
 
 STOMP 실시간 수신과 진정한 causal gloss 인식은 구분한다. 후자가 반드시 필요해지면 causal/streaming 학습·평가를 별도 과제로 잡는다. 이번 연동만을 위해 기존 TCN 전체 재학습을 선행 조건으로 삼지 않는다.
@@ -322,11 +322,11 @@ TCN의 GPU CV 후처리 포함 p95 약 13.64ms는 RAM 특징 이후의 단일 �
 | P1-A 추출기 | JPEG stream→canonical74, 문장 tracker/time 처리 | `ai/src/cv_pipeline/stream_extractor.py` | 순차 JPEG와 파일 리플레이 좌표·순서·출처 검증 |
 | P1-B 문장 관리 | 세션/문장 격리·dedup·reorder·FLUSH·cancel·공유 모델 | `stream_session.py`, `inference_worker.py` | 중복/역전/종료 경합에도 최종 결과 한 번 |
 | P1-C 서비스 | Protobuf 어댑터·deadline·readiness·품질 결과 변환 | `cv_service.py`, 설치 extra/설정 | backend 없이 CV 단독 리플레이, backend 연동 후 봉투 매핑 |
-| P1-D 정책 연결 | confidence unavailable, 질문 disabled, fallback/확정 분기 | `result_adapter.py`, 정책 설정 | MediaPipe null→0/1 변환 없음, 질문 단독으로 의미 변경 안 함 |
+| P1-D 정책 연결 | confidence 추정값/미검증 표시, 질문 disabled, fallback/확정 분기 | `result_adapter.py`, 정책 설정 | 기존 보정기로 계산·출처 유지, 미검증만으로 차단 안 함 |
 | P2 preview | 누적 prefix 재추론·revision·최종 우선 처리 | preview worker와 PARTIAL 계약 | 오래된 preview 폐기, 확정 뒤 partial 없음 |
 | P3 도메인 검증 | MediaPipe 영상 평가/보정, 필요 시 질문 개선 | 새 버전의 evidence/profile/보고서 | 개발·보정·Test 분리 후 coverage/오류율/질문 지표 공개 |
 
-P1-A/B는 P0의 입력 계약 초안으로 독립 구현할 수 있지만 P1-C 연동/릴리스는 동결 계약을 따라야 한다. P3는 웹캠 자동 확정 품질을 개선하는 후속 단계이며, 현재 마감 조건인 OpenPose 재평가만으로 대체할 수 없다. 원천 재추출이 당장 불가능하면 제한을 유지한 실험 데모까지를 완료 범위로 명시한다.
+P1-A/B는 P0의 입력 계약 초안으로 독립 구현할 수 있지만 P1-C 연동/릴리스는 동결 계약을 따라야 한다. P3는 웹캠 자동 확정 품질을 개선하는 후속 단계이며, 현재 마감 조건인 OpenPose 재평가만으로 대체할 수 없다. MediaPipe confidence 정량 검증은 CV 담당자의 단순 후속 고려사항이며, 현재 반환·연동을 차단하는 조건으로 두지 않는다.
 
 ## 13. 검증과 인수 기준
 
@@ -337,10 +337,10 @@ P1-A/B는 P0의 입력 계약 초안으로 독립 구현할 수 있지만 P1-C �
 3. **상태:** 동시 두 사용자/두 문장의 tracker 격리, FLUSH 중 재전송/종료/취소, 중복 FLUSH, 종료 후 늦은 프레임, worker 재시작 리플레이, TTL 해제.
 4. **기존 추론 보존:** 같은 canonical 특징과 frozen profile을 넣으면 기존 TCN gloss·confidence·질문 판정과 일치. 새 어댑터 배선 때문에 모델 점수를 바꾸지 않음.
 5. **카메라 도메인:** 동일 JPEG를 시간순 스트림 처리했을 때 문장 전체 로컬 MediaPipe 경로와 비교. OpenPose 점수와 동일해야 한다고 요구하지 않음. 실제 손/얼굴 미검출을 포함한 fallback 동작 검증.
-6. **정책:** MediaPipe 보정 확률 미제공, `nonManualFeaturesEnabled=false`에서 질문 미제공, calibration 미지원 광고, `needs_review`가 자동 음성 확정으로 흘러가지 않는지 backend 통합 확인.
+6. **정책:** MediaPipe confidence 수치와 미검증 상태 동시 제공, `nonManualFeaturesEnabled=false`에서 질문 미제공, calibration 미지원 광고, `needs_review`가 자동 음성 확정으로 흘러가지 않는지 backend 통합 확인.
 7. **지연/부하:** 사전 합의한 장비·문장 길이·동시성에서 p50/p95·추출 FPS·queue/memory peak. JPEG 수신→CV와 FLUSH→최종 응답을 구분. 최종 음성 응답 검증은 downstream 담당과 수행.
 
-완료 판정은 **“실제 프레임으로 상태·순서·품질 결과가 계약대로 동작함”**과 **“MediaPipe 자동 통역 품질이 충분함”**을 나누어 기록한다. 첫 번째를 달성해도 두 번째가 검증되지 않으면 자동 확정 서비스 출시 완료로 보고하지 않는다.
+완료 판정은 **“실제 프레임으로 상태·순서·품질 결과가 계약대로 동작함”**과 **“MediaPipe 자동 통역 품질이 충분함”**을 나누어 기록한다. 현재 사용자 결정에 따라 두 번째는 CV 담당자의 단순 후속 고려사항으로 남기고 confidence 반환·연동을 진행한다. 첫 번째 검증을 두 번째 품질 검증으로 바꿔 보고하지 않는다.
 
 ## 14. 인수인계 및 문서 관리
 

@@ -10,7 +10,7 @@
 - 질문 모델은 Train14명으로 학습했다. REAL06은 점수 보정, REAL08은 모델/threshold 선택, REAL17/18은 평가다. 선택 질문 모델은 `logistic-C0.01`다.
 - 모델별 토큰·문장 confidence 보정과 검토 threshold를 추가했다. 토큰 점수는 CTC 발생별이며 blank/반복을 구분한다.
 - `glosses`, `predicted_glosses`, `token_confidences`, `confidence`, `is_question`, 질문 점수/상태, 입력 출처/시간 정책을 반환한다. 질문 관측 실패와 gloss 오류를 구분한다.
-- MediaPipe 영상/웹캠 입력은15fps·시간 보존·pose visibility·canonical v2 매핑에 맞췄다. OpenPose 보정값을 MediaPipe 확률처럼 표시하지 않는다.
+- MediaPipe 영상/웹캠 입력은15fps·시간 보존·pose visibility·canonical v2 매핑에 맞췄다. 사용자 요청으로 기존 OpenPose 보정기의 confidence를 반환하고 전이/미검증 상태를 함께 표시한다.
 - 세 모델 seed42의 실제 TorchScript를 CUDA에서 유효 val1,181/test1,186개와 대조해 gloss 배열 일치를 확인했다. 휴대용 auxiliary JSON은 학습용 라이브러리 없이 계산한다.
 - 회귀176개, raw latency39,987건 재계산, 전체15fps 특징과 profile hash, 실제 일반/질문 예제6개 및 MediaPipe MP4 한 개의 처리 경로를 확인했다. [최종 검증](ai/config/cv15-final-verification.json)을 참고한다. 물리 웹캠/GUI와 실제 사용자 노트북은 직접 시험하지 않았다.
 
@@ -60,7 +60,7 @@ python test_tcn.py --sample-question
 
 - 질문 인식 성능은 제한적이다. 현재 데이터를 이용한 기능 구현·평가를 완료했지만, 자연 문장 질문을 안정적으로 판별하는 완성된 문법 모델로 주장하지 않는다.
 - Test 수행자는2명이고 정답 문장 대부분이 Train과 겹친다. 새로운 사람·새 문장 구성·자연스러운 다중 gloss 질문 검증이 필요하다.
-- OpenPose confidence는 MediaPipe에서 검증하지 않았다. 카메라/영상에서는 보정 confidence가 null이며 원점수/질문 예측은 실험용이다.
+- OpenPose confidence의 MediaPipe 환경 정량 검증은 사용자(CV 담당)의 단순 후속 고려사항이다. 현재는 기존 보정기로 confidence를 계산해 반환하며 `transferred_openpose15_unvalidated` 상태를 표시한다. 미검증을 API 연동·응답의 필수 선행조건으로 두지 않는다. [구현 고려사항](implementation_problem.md)을 참고한다.
 - 입력 거부/표정 관측 실패/저신뢰 상태를 정상 빈 문장이나 평서문으로 바꾸지 않는다. CTC emission span은 물리적인 단어 경계가 아니다.
 - 문장 종료 후 전체 입력으로 확정한다. 고립 단어1초 윈도우 누적이나 LLM의 누락 gloss 추측을 기본 경로로 넣지 않는다.
 - 종료→음성 재생3초는 전체 경로를 아직 측정하지 않았다. 위 모델 latency만으로 서비스 보장을 하지 않는다.
@@ -72,4 +72,10 @@ python test_tcn.py --sample-question
 
 JPEG 스트림용 Protobuf/gRPC 서비스는 [구현 계획·현황](api_spec_implementation.md), [연결·실행 안내](contracts/README.md), [검증 기록](ai/config/cv-service-verification.json)을 따른다. `stream_extractor.py`, `stream_session.py`, `inference_worker.py`, `result_adapter.py`, `cv_service.py`와 `contracts/proto/cv/v1/cv_service.proto`가 실행 자산이다. TCN seed42를 공유하며 문장별 추적 상태·중복/순서/FLUSH/취소·선택적 prefix preview를 관리한다.
 
-새 촬영 경로는 시각 반올림을 허용하는 `mediapipe-capture15-nearest-grid-v1-restore30` 정책을 사용한다. 기존 benchmark 캐시와 core runtime은 보존했다. 현재 MediaPipe 최종 결과는 미보정 도메인이므로 FALLBACK이며 diagnostic gloss는 실험용이다. backend 코드·공통 STOMP 봉투·DB ACK·LLM/TTS는 수정하지 않았다. 개인 표정 calibration과 MediaPipe 확률 보정은 미지원이다.
+새 촬영 경로는 시각 반올림을 허용하는 `mediapipe-capture15-nearest-grid-v1-restore30` 정책을 사용한다. 기존 benchmark 캐시·가중치·보정 파일과 당시 runtime 스냅샷을 보존했다. 현재 MediaPipe에서도 `glosses`, 기존 보정기로 추정한 `confidence`, 유효한 `is_question`을 반환한다. 미검증 여부만으로 FALLBACK을 강제하지 않으며 QA·빈 gloss·기존 저신뢰 기준은 유지한다. backend 코드·공통 STOMP 봉투·DB ACK·LLM/TTS는 수정하지 않았다. 개인 표정 calibration과 MediaPipe 전용 확률 보정은 별도 구현하지 않았다.
+
+## 이번까지 진행한 작업과 담당
+
+학습·GPU/15fps 비교, TCN 기본값 선택, 문장/토큰 confidence 보정, 질문 분류기 학습·개발/Test 평가, MediaPipe 매핑/전처리와 JPEG 스트리밍 서비스, 순서/중복/취소/종료 관리, Protobuf 계약/실행 예제를 구현했다. 입력·출력·회귀 검증 기록은 위 문서에 보존한다. **MediaPipe confidence 정량 검증은 사용자(CV 담당자)가 필요에 따라 수행할 단순 고려사항이며, 현재 confidence 반환이나 API 연동을 차단하는 요구사항이 아니다.**
+
+정상 최종 응답은 `TRANSFERRED_OPENPOSE15_UNVALIDATED` 상태와 수치 confidence를 함께 반환한다. prefix preview도 추정값을 반환하지만 `PARTIAL_NOT_CALIBRATED`/`is_final=false`로 구분한다. 입력 거절·질문 비활성/관측 불가에서는 필요한 optional 값을 미설정한다. 이 정책 변경은 MediaPipe 검증 완료를 뜻하지 않는다.

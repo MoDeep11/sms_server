@@ -96,9 +96,17 @@ def test_scored_session_checkpoint_binding_domain_and_invalid_input(tmp_path,mon
     assert result['is_question'] is True and result['status']=='ok'
     session.input_source='mediapipe'
     transfer=session.predict_features(observed_features())
-    assert transfer['confidence'] is None and transfer['question_confidence'] is None
+    assert transfer['confidence']==pytest.approx(.9)
+    assert transfer['token_confidences'][0]['confidence']==pytest.approx(.8)
+    assert transfer['question_confidence']==pytest.approx(.7)
+    assert transfer['calibration_status']=='transferred_openpose15_unvalidated'
+    assert transfer['domain_status']=='mediapipe_not_validated' and transfer['status']=='ok'
     assert transfer['question_status']=='experimental_domain_transfer'
     assert transfer['predicted_glosses']==result['predicted_glosses']
+    session.input_source='unknown'
+    unknown=session.predict_features(observed_features())
+    assert unknown['confidence'] is None and unknown['question_confidence'] is None
+    assert unknown['calibration_status']=='out_of_domain'
     session.start('invalid');session.append_landmarks(np.zeros((74,2)),np.zeros(74))
     invalid=session.finish()
     assert invalid['status']=='invalid_input' and invalid['is_question'] is None
@@ -144,3 +152,18 @@ def test_video_sampling_uses_pts_and_releases_capture(monkeypatch):
     xy,mask,times=extraction.extract_video_timed('fixture',15)
     assert len(xy)==4 and capture.released
     np.testing.assert_allclose(times,[0,2/30,4/30,6/30])
+
+
+def test_openpose_scoring_is_identical_to_frozen_experiment_after_transfer_policy_change():
+    import hashlib,importlib.util,json
+    from pathlib import Path
+    from cv_pipeline.cv_result import enriched_result
+    root=Path(__file__).resolve().parents[2]
+    path=root/'cv_ai_ignore/runtime_snapshots/cv15-final-v2/cv_result.py'
+    assert hashlib.sha256(path.read_bytes()).hexdigest()=='c734e8599ba4e037cdf90a10529bb09dda9315cc4a874dd1b921849b4c251cf9'
+    spec=importlib.util.spec_from_file_location('cv_pipeline._frozen_cv15_result',path)
+    historical=importlib.util.module_from_spec(spec);spec.loader.exec_module(historical)
+    profile=json.loads((root/'ai/config/inference_profiles/tcn-seed-42.json').read_text())
+    logits=torch.randn((30,3),generator=torch.Generator().manual_seed(42))
+    features=observed_features();labels={1:'A',2:'B'}
+    assert enriched_result(features,logits,labels,profile,'aihub_openpose')==historical.enriched_result(features,logits,labels,profile,'aihub_openpose')

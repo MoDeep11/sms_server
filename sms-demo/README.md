@@ -55,7 +55,7 @@ python test_stgcn.py --features /path/to/sentence.npz
 
 웹캠은 Space로 시작/종료, r로 초기화, q/ESC로 종료한다. 15fps를 목표로 시간에 따라 샘플링하고 실제 도착시간을 보존한다. 장치가 이 속도를 내지 못하면 프레임을 복제하지 않는다. 동영상은 PTS를 우선 사용하고, 신뢰할 수 없는 타임스탬프는 원본 FPS로 추정한다. 미리보기만 반전하고 모델 입력의 좌우는 유지한다. 실행할 때마다 한 문장을 처리한다.
 
-MediaPipe 얼굴 매핑은 OpenPose canonical74의 눈썹 순서와 바깥 입술 윤곽에 맞춘 v2 어댑터를 사용한다. 이번 성능 평가는 OpenPose15fps이며 MediaPipe 재추출 벤치마크는 수행하지 않았다. 따라서 웹캠/영상의 `confidence`와 `question_confidence`는 null, `calibration_status=out_of_domain`으로 표시한다. 원점수와 질문 예측은 `experimental_domain_transfer`로 제공되며 `status=needs_review`다. 얼굴을 못 보면 질문 예측도 null이다.
+MediaPipe 얼굴 매핑은 OpenPose canonical74의 눈썹 순서와 바깥 입술 윤곽에 맞춘 v2 어댑터를 사용한다. 이번 성능 평가는 OpenPose15fps이며 MediaPipe 재추출 벤치마크는 수행하지 않았다. 사용자 요청으로 웹캠/영상에서도 기존 OpenPose 보정기의 문장·토큰 confidence 및 유효한 질문 점수를 반환한다. `calibration_status=transferred_openpose15_unvalidated`, 질문 상태 `experimental_domain_transfer`로 검증 범위를 표시한다. 미검증 여부만으로 결과를 차단하지 않으며 기존 QA·저신뢰 기준은 유지한다. MediaPipe confidence 검증은 사용자(CV 담당)의 단순 후속 고려사항이다. 얼굴을 못 보면 질문 예측도 null이다.
 
 ## 입력과 실행 옵션
 

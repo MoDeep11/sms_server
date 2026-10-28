@@ -19,7 +19,13 @@ def main():
     for name,digest in frozen['profiles'].items():assert sha(root/'profiles'/name)==digest,name
     assert sha(root/'question/model.json')==frozen['question_sha256']
     runtime=json.loads((root/'runtime-freeze.json').read_text())
-    for path,digest in runtime['sources'].items():assert sha(ROOT/path)==digest,path
+    historical_sources={}
+    for path,digest in runtime['sources'].items():
+        current=ROOT/path
+        archived=ROOT/'cv_ai_ignore/runtime_snapshots/cv15-final-v2'/Path(path).name
+        source=current if sha(current)==digest else archived
+        assert source.is_file() and sha(source)==digest,path
+        historical_sources[path]=str(source.relative_to(ROOT))
     records=list(map(json.loads,(root/'data/manifest.jsonl').read_text().splitlines()))
     count=0
     for row in records:
@@ -63,7 +69,9 @@ def main():
     assert video['confidence'] is None and video['question_confidence'] is None
     assert video['calibration_status']=='out_of_domain'
     value={'status':'passed','preserved_experiments_verified':True,'frozen_profiles_verified':9,
-           'runtime_source_freeze_verified':True,'feature_files_verified':count,
+           'runtime_source_freeze_verified':True,'runtime_verified_source_paths':historical_sources,
+           'scope':'Historical frozen experiment; current MediaPipe confidence policy is documented separately.',
+           'feature_files_verified':count,
            'latency_processes':27,'latency_raw_requests':trials_total,'percentiles_recomputed':True,
            'question_runtime':q,'portable_demo_outputs':demos,
            'mediapipe_video_smoke':{'sha256':sha(a.smoke_dir/'cv15-mediapipe.json'),'status':video['status'],

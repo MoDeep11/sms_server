@@ -67,8 +67,8 @@ class Worker:
         self.calls.append((features.copy(),non_manual,preview));self.entered.set()
         if self.release is not None:assert self.release.wait(2)
         return {'glosses':['여기'],'token_confidences':[{'index':0,'gloss':'여기','raw_score':.9,
-            'confidence':None,'ctc_emission_span':[1,2],'ctc_emission_time_sec':[1/30,2/30]}],
-            'confidence':None,'is_question':True if non_manual else None,'question_score':.3 if non_manual else None,
+            'confidence':.8 if preview else None,'ctc_emission_span':[1,2],'ctc_emission_time_sec':[1/30,2/30]}],
+            'confidence':.9 if preview else None,'is_question':True if non_manual else None,'question_score':.3 if non_manual else None,
             'question_confidence':None,'raw_score':.9,'calibration_status':'partial_not_calibrated' if preview else 'out_of_domain',
             'question_status':'experimental_domain_transfer' if non_manual else 'disabled','status':'needs_review',
             'input_source':'mediapipe','model_version':self.model_version,'profile_sha256':self.profile_sha256,
@@ -252,7 +252,7 @@ def test_preview_does_not_finish_or_apply_sentence_calibration():
         preview=result(m,request(4,{'preview':pb.Preview(utterance_id='u')}))
         assert preview.type==pb.PARTIAL_RESULT and not preview.result.is_final
         assert preview.result.calibration_status==pb.PARTIAL_NOT_CALIBRATED
-        assert not preview.result.HasField('confidence')
+        assert preview.result.confidence==pytest.approx(.9)
         assert m.sessions['s'].utterances['u'].state==pb.RECEIVING
         assert result(m,flush(5,6,3)).type==pb.FALLBACK
     finally:m.close()
@@ -303,7 +303,8 @@ def test_tcn_shared_worker_preserves_existing_model_outputs_and_source():
     actual=worker.predict(x,non_manual=True,deadline=time.monotonic()+3)
     for key in ['glosses','confidence','token_confidences','is_question','question_confidence','question_score']:
         assert expected[key]==actual[key],key
-    assert actual['input_source']=='mediapipe' and actual['confidence'] is None
+    assert actual['input_source']=='mediapipe' and 0<=actual['confidence']<=1
+    assert actual['calibration_status']=='transferred_openpose15_unvalidated'
     disabled=worker.predict(x,non_manual=False,deadline=time.monotonic()+3)
     assert disabled['glosses']==actual['glosses'] and disabled['question_status']=='disabled'
     assert disabled['is_question'] is None and disabled['question_score'] is None
@@ -320,6 +321,10 @@ def test_strict_quality_policy_does_not_promote_raw_scores_to_probability():
     assert quality_fallback(result,.99).reason==pb.LOW_CONFIDENCE
     result.confidence=.99
     assert quality_fallback(result,.99) is None
+    result.calibration_status=pb.TRANSFERRED_OPENPOSE15_UNVALIDATED
+    assert quality_fallback(result,.99) is None  # user policy: validation status is informational
+    result.confidence=.98
+    assert quality_fallback(result,.99).reason==pb.LOW_CONFIDENCE
 
 
 def test_live_stream_ownership_and_cancel_while_flush_pending():

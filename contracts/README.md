@@ -79,13 +79,15 @@ PAUSE/RESUME는 활성 문장 없이 실행한다. CHANGE_MODE는 backend가 현
 
 ## confidence·FALLBACK·표정 calibration
 
-protobuf optional 필드는 **미설정과 false/0을 구분**해야 한다. Java는 `hasConfidence()/hasIsQuestion()`, Python은 `HasField()`를 사용한다. 수신 기본값 0/false를 미제공의 대체값으로 쓰지 않는다.
+protobuf optional 필드는 **미설정과 false/0을 구분**해야 한다. Java는 `hasConfidence()/hasIsQuestion()`, Python은 `HasField()`를 사용한다. 정상 MediaPipe 추론은 confidence를 제공하며, 입력 거절/질문 비활성 등 실제 계산 불가 경우에 optional 미설정을 사용한다. 수신 기본값 0/false를 미제공의 대체값으로 쓰지 않는다.
 
-현재 네트워크 JPEG의 출처는 서버가 `mediapipe`로 고정한다. 클라이언트가 OpenPose 출처를 지정할 필드는 없다. MediaPipe confidence는 미검증이므로 문장/토큰 confidence와 question_confidence는 미제공이다. raw_score와 question_score는 실험용 점수이며 confidence에 복사하지 않는다.
+현재 네트워크 JPEG의 출처는 서버가 `mediapipe`로 고정한다. 클라이언트가 OpenPose 출처를 지정할 필드는 없다. 사용자 요청으로 기존 OpenPose 보정기의 문장/토큰 confidence와 유효한 question_confidence를 반환한다. 검증 여부는 `TRANSFERRED_OPENPOSE15_UNVALIDATED`, 질문은 `EXPERIMENTAL_DOMAIN_TRANSFER`로 표시한다. raw_score를 confidence에 복사하지 않고 실제 보정기로 계산한다.
 
-정확도 우선 정책상 현재 정상 카메라 입력도 **FALLBACK(UNCALIBRATED_DOMAIN)**이 된다. 실험 화면에서 gloss를 보려면 `fallback.diagnostic_result`를 명시적으로 표시한다. 이를 최종 자연어/음성으로 자동 확정하지 않는다. 일반 웹캠 자동 통역 출시는 MediaPipe 도메인 검증/보정 이후 과제다.
+**MediaPipe confidence 검증은 사용자(CV 담당)의 단순 후속 고려사항**이며, 현재 결과 반환·API 연동의 필수 선행조건으로 두지 않는다. 정상 QA와 기존 confidence 기준을 통과하면 **CV_RESULT**로 glosses/confidence/is_question을 반환한다. 미검증 상태만으로 FALLBACK을 강제하지 않는다. 입력 품질·빈 gloss·기존 저신뢰 FALLBACK에서는 diagnostic_result와 계산 가능한 observed_confidence를 제공한다. 자세한 내용은 [구현 고려사항](../implementation_problem.md)에 있다.
 
 기존 TCN OpenPose threshold 0.99와 첨부 spec의 0.60은 서로 다른 정책이다. 현재 서비스는 JPEG만 받으므로 OpenPose의 높은 수락 정확도를 서비스에 그대로 적용할 수 없다. QA 실패/빈 gloss는 별도 품질 사유로 구분한다. 영상 미검출을 비질문 정답으로 만들지 않는다.
+
+capability는 `camera_confidence_calibrated=false`, `automatic_camera_finalization=true`로 반환해 검증 여부와 현재 처리 정책을 구분한다.
 
 질문 모델은 별도 얼굴 분류기이며 기존 Test F1=45.45%다. 질문 어미를 강제로 결정하는 신호로 사용하지 않는다. 사용자 개인 표정 calibration은 구현하지 않았고 `personal_expression_calibration=false`로 광고한다. 가짜 CALIBRATION_PROGRESS/100% 이벤트를 보내지 않는다.
 
@@ -97,7 +99,7 @@ protobuf optional 필드는 **미설정과 false/0을 구분**해야 한다. Jav
 
 선언 FPS15만 지원하며 관측 평균12~18fps, 연속 촬영 공백200ms 이하를 검증한다. 이 허용 범위는 시각 흔들림/실험 QA 범위이며 정확도 보정 범위 확장을 뜻하지 않는다. 저FPS를 복제해 채우지 않는다. 시각 반올림 때문에 정상15fps 프레임을 건너뛰지 않도록 nearest-grid sampler를 사용한다. 기존 benchmark 캐시/시간 정책과 새 `mediapipe-capture15-nearest-grid-v1-restore30` 정책을 구분한다.
 
-preview는 기본 false다. 별도 limits JSON에서 `preview_enabled=true`로 켜고 내부 Preview를 요청하면, 처리 완료된 prefix가15프레임 이상이고 queue가 비었으며 이전 요청으로부터500ms 이상일 때 임시 결과를 계산한다. 완료 문장 보정 확률은 미제공이다. preview는 대기열에 쌓지 않고 모델이 바쁘거나 확정 요청이 기다리면 생략한다. noncausal TCN이므로 뒤 프레임에 따라 앞 gloss도 바뀐다.
+preview는 기본 false다. 별도 limits JSON에서 `preview_enabled=true`로 켜고 내부 Preview를 요청하면, 처리 완료된 prefix가15프레임 이상이고 queue가 비었으며 이전 요청으로부터500ms 이상일 때 임시 결과를 계산한다. 기존 완료 문장 보정기의 confidence 추정값도 반환하되 `PARTIAL_NOT_CALIBRATED`/`is_final=false`를 표시한다. preview는 대기열에 쌓지 않고 모델이 바쁘거나 확정 요청이 기다리면 생략한다. noncausal TCN이므로 뒤 프레임에 따라 앞 gloss도 바뀐다.
 
 FLUSH 뒤 preview는 폐기하고, 취소 뒤 늦은 최종 결과도 내보내지 않는다. 실행 중 native 추출/모델 호출 자체를 강제 중단하지는 못한다. deadline/cancel 이후 결과를 버리고 호출이 반환되면 자원을 정리한다. 5초 final timeout은 처리 제한이며 3초 서비스 SLO 달성의 증거가 아니다.
 
