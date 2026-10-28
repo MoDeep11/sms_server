@@ -1,0 +1,101 @@
+{
+  "status": "passed",
+  "verified_utc": "2026-10-28T13:11:24.807210+00:00",
+  "scope": "CV-only internal Protobuf/gRPC implementation. Backend/STOMP/TTS not modified or integration-tested.",
+  "regression_tests": {
+    "passed": 203,
+    "prior_tests": 176,
+    "new_tests": 27,
+    "raw_log_sha256": "a2d448e78bb36ae9174ad489b40d84421038b68c0b7412d135a6f22346830e87"
+  },
+  "generated_bindings_reproducible": true,
+  "legacy_runtime_freeze_unchanged": true,
+  "checkpoint_sha256": "139a3b88b4eb63c8494dc6af87f7be465c036c37364087d09801bfb8b7709b08",
+  "profile_sha256": "1cfbaef06e90d784a0399c926548d03fc4452163df60532157b19619bb6c1612",
+  "environment": {
+    "torch": "2.9.1+cpu",
+    "numpy": "1.26.4",
+    "opencv-contrib-python": "4.11.0.86",
+    "opencv-python-headless": "4.11.0.86",
+    "mediapipe": "0.10.21",
+    "protobuf": "4.25.9",
+    "grpcio": "1.76.0",
+    "grpcio-tools": "1.62.3"
+  },
+  "video_smoke": {
+    "raw_result_path": "ai/artifacts/cv-service-v1/video-smoke-final.json",
+    "raw_result_sha256": "cc2ae04cf1492f0d85e540b179eef61251e5c6a881a15d1b1685769a251c756b",
+    "source_name": "NIA_SL_SEN0075_REAL01_F.mp4",
+    "source_sha256": "6e0906bac2420f53a4a2330528549b50bbb8cef51cc0cf173bad628a312afc3d",
+    "partial_count": 13,
+    "paths": {
+      "normal": {
+        "input_frames": 92,
+        "model_frames": 183,
+        "glosses": [
+          "여기",
+          "명동",
+          "지하철"
+        ],
+        "question_status": "EXPERIMENTAL_DOMAIN_TRANSFER",
+        "is_question": false,
+        "observed_fps": 14.999999175824222,
+        "extraction_latency_ms_total": 5984.343853837345,
+        "inference_latency_ms": 32.34941599657759,
+        "queue_wait_ms": 0.017264974303543568,
+        "cv_finalize_latency_ms": 45.68569699767977,
+        "final_type": "FALLBACK",
+        "fallback_reason": "UNCALIBRATED_DOMAIN",
+        "confidence_present": false,
+        "question_confidence_present": false,
+        "flush_roundtrip_ms": 75.67131094401702,
+        "replay_elapsed_sec": 9.397010419983417
+      },
+      "question_disabled": {
+        "input_frames": 92,
+        "model_frames": 183,
+        "glosses": [
+          "여기",
+          "명동",
+          "지하철"
+        ],
+        "question_status": "QUESTION_DISABLED",
+        "is_question": null,
+        "observed_fps": 14.999999175824222,
+        "extraction_latency_ms_total": 5977.518295985647,
+        "inference_latency_ms": 27.448310051113367,
+        "queue_wait_ms": 0.01957896165549755,
+        "cv_finalize_latency_ms": 37.31447202153504,
+        "final_type": "FALLBACK",
+        "fallback_reason": "UNCALIBRATED_DOMAIN",
+        "confidence_present": false,
+        "question_confidence_present": false,
+        "flush_roundtrip_ms": 52.6832869509235,
+        "replay_elapsed_sec": 9.05276515102014
+      }
+    },
+    "scope": "One MP4, two execution paths on this host. Not an accuracy benchmark, load test or 3s E2E guarantee."
+  },
+  "source_sha256": {
+    "contracts/proto/cv/v1/cv_service.proto": "0367b5e1705a2eff8879ea11b52c39b5972d0f6424d192db39e89b15ecc3230d",
+    "ai/config/cv-service-limits.json": "7b3653fbfdadf16886bd9a7103f857ae4fea30f5c9e980b930ecb80377e089ab",
+    "ai/pyproject.toml": "d579cca4b7c64dc013a2128bf2be5d534b586e9885f6f94e134a2d537abf8747",
+    "ai/scripts/generate_cv_proto.py": "bab39b07a38546b2a80050a3674355ffd59a1f8b2dc35c2cfc646ca2fae662df",
+    "ai/scripts/replay_cv_stream.py": "53055606c27ebfaec882c9e67320b076c472e105e8a2f02a960e83f5c95d0d42",
+    "ai/scripts/smoke_cv_service.py": "bac4b12ab9b8553a0071f38c864fe8283d8d0db9f3cb1a35cd03ebcf358a4174",
+    "ai/src/cv_pipeline/stream_extractor.py": "86f471d8c63398e9b4a708122138d02bd70792a35c3fd7935c07535dc4a47b28",
+    "ai/src/cv_pipeline/stream_session.py": "24426ba7133af71b148a8b5d9e4b6b876b7a9cb8ad02ea92252951a59a4b41cf",
+    "ai/src/cv_pipeline/inference_worker.py": "f3a453f712d10c4d475ab1e3471f244454974c2686ebaff373b3fbb5d203f813",
+    "ai/src/cv_pipeline/result_adapter.py": "9be3166094ccaa25922ebdbd4b1c479eb5fb826814be71fce3490bf691c4cf9d",
+    "ai/src/cv_pipeline/cv_service.py": "4016db24d1e4708695826eb07279d9132df8b591dc93cb396bfe6504153c597e",
+    "ai/src/cv_pipeline/proto/cv/v1/cv_service_pb2.py": "782696a752aab9ea7bdc1f84c00e00bface069b0632230ad4a251e3cf750ab68",
+    "ai/src/cv_pipeline/proto/cv/v1/cv_service_pb2.pyi": "452c51f711a5ce326212c174e009e20087a0fa9de94590f41255e149afd6a2fe",
+    "ai/src/cv_pipeline/proto/cv/v1/cv_service_pb2_grpc.py": "85f3a15bd6a09376b14763eb08fcb5d495acbe1ae522c02661146941088de3bd"
+  },
+  "remaining": [
+    "Backend/frontend public STOMP/common-envelope/ACK integration",
+    "MediaPipe dataset evaluation/calibration; automatic camera finalization remains disabled",
+    "Question classifier quality improvement; personal-expression calibration unsupported",
+    "Multi-session production load and GPU-service performance measurement"
+  ]
+}

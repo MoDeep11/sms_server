@@ -67,3 +67,9 @@ python test_tcn.py --sample-question
 - 데이터/모델/decoder/시간 정책/보정 파일을 바꾸면 새 버전으로 평가한다. Test를 보정·threshold 학습에 사용하지 않는다.
 
 이전 설계/CPU·GPU 보고서/개발 검사는 [cv_ai_ignore](cv_ai_ignore/README.md), 더 오래된 backend·실험 이력은 `ai_cv_ignore/`에 있다. 현재 runtime에서 사용하지 않는 문서를 root에 새로 복제하지 않는다. Notion의 과거 역할별 귀속은 접근 불가로 확인하지 못했으며 인수인계 내용은 실제 코드·산출물 기준이다.
+
+## CV 내부 API 서비스
+
+JPEG 스트림용 Protobuf/gRPC 서비스는 [구현 계획·현황](api_spec_implementation.md), [연결·실행 안내](contracts/README.md), [검증 기록](ai/config/cv-service-verification.json)을 따른다. `stream_extractor.py`, `stream_session.py`, `inference_worker.py`, `result_adapter.py`, `cv_service.py`와 `contracts/proto/cv/v1/cv_service.proto`가 실행 자산이다. TCN seed42를 공유하며 문장별 추적 상태·중복/순서/FLUSH/취소·선택적 prefix preview를 관리한다.
+
+새 촬영 경로는 시각 반올림을 허용하는 `mediapipe-capture15-nearest-grid-v1-restore30` 정책을 사용한다. 기존 benchmark 캐시와 core runtime은 보존했다. 현재 MediaPipe 최종 결과는 미보정 도메인이므로 FALLBACK이며 diagnostic gloss는 실험용이다. backend 코드·공통 STOMP 봉투·DB ACK·LLM/TTS는 수정하지 않았다. 개인 표정 calibration과 MediaPipe 확률 보정은 미지원이다.

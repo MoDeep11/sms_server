@@ -1,0 +1,124 @@
+# CV 내부 서비스 연결 안내
+
+`proto/cv/v1/cv_service.proto`는 backend↔CV 내부 gRPC 계약 `sms.cv.v1`이다. 공통 STOMP/Protobuf 외부 API의 대체 구현이 아니다. **backend 코드는 이번 작업에서 수정하지 않았다.** 프론트·backend 공통 봉투, 인증, DB 저장/ACK, LLM/TTS는 각 담당자가 연결한다.
+
+현재 TCN seed42를 한 번 로드해 공유하고, JPEG 추출과 문장별 상태는 독립 관리한다. 보정·가중치 파일을 변경하지 않았다. Python bindings는 `ai/src/cv_pipeline/proto/cv/v1/`에 포함돼 있다. Java 클래스는 package `com.sms.cv.v1`로 생성하면 된다. 다른 언어의 생성/실서비스 연동은 해당 담당자의 검증이 필요하다.
+
+## 설치·실행
+
+저장소 루트, Python 3.10~3.12 기준이다. 모델 가중치는 Git 제외이므로 기존 서버 자산 또는 별도 전달 파일이 필요하다.
+
+```bash
+python3 -m venv .venv-service
+source .venv-service/bin/activate
+python -m pip install -e './ai[service]'
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+```
+
+현재 개발 환경에서는 다음처럼 실행할 수 있다.
+
+```bash
+PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.cv_service
+```
+
+- 기본 모델: `ai/artifacts/sentence-tcn-gpu-benchmark-v1/runs/tcn/seed-42/best.pt`.
+- profile: `ai/config/inference_profiles/tcn-seed-42.json`; checkpoint SHA256와 seed/정책을 검사한다.
+- `--checkpoint`, `--profile`, `--limits`, `--device`, `--threads`, `--max-streams` 지원.
+- CPU 경로를 실제 시험했다. TITAN Xp의 CUDA 실행은 기존 `ai/config/stgcn-gpu-runtime-requirements.txt`의 Torch 2.9.1+cu126 자산을 기준으로 별도 서비스 의존성을 설치·검증한다. 이번 서비스 GPU 부하/성능 실측을 완료한 것으로 해석하지 않는다.
+- 서비스 extra는 MediaPipe 0.10.21에 맞춰 protobuf 4.25.9·NumPy<2·OpenCV 4.10~4.11을 사용한다. 기존 모델 평가용 CUDA 환경을 임의로 업그레이드하지 않는다.
+- 기본 bind는 loopback, 내부 plaintext gRPC다. backend가 다른 호스트에서 접근하려면 내부 네트워크 bind/프록시·접근 제어는 배포 담당이 구성한다. 브라우저 STOMP를 이 포트로 직접 보내지 않는다.
+
+계약 재생성은 runtime 설치와 분리한다.
+
+```bash
+python -m pip install -e './ai[proto]'
+python ai/scripts/generate_cv_proto.py
+```
+
+`grpcio-tools==1.62.3`으로 생성해 protobuf4와 호환한다. 생성 파일을 직접 수정하지 않는다.
+
+## RPC와 메시지 순서
+
+`Health(HealthRequest) → HealthResponse`는 readiness·모델/profile hash를 반환한다. 서버가 실제 checkpoint/profile을 읽지 못하면 실행 시작에 실패한다.
+
+`Stream(stream CvRequest) → stream CvEvent`는 양방향 RPC다. FLUSH가 진행 중이어도 다음 CANCEL을 수신할 수 있다. 응답은 비동기로 도착할 수 있으므로 `request_sequence`와 `utterance_id`로 매핑한다. CV 응답에는 외부 서버 응답 순번이나 DB 저장 ACK가 없다.
+
+1. backend가 검증·발급한 `session_id`로 `start_session` 전송.
+2. `SESSION_READY`에서 capability/제한 확인.
+3. 한 문장을 같은 `utterance_id`의 `sign_frame`으로 전송. JPEG 1~3장, frame_index는 문장 내 1부터 연속, 촬영 시각은 UTC Z 형식.
+4. 필요 시 `get_status`로 추출 완료 watermark/backlog 확인. STATUS는 CV 메모리 처리 상태이며 durable ACK가 아니다.
+5. 문장 종료 시 `control.action=FLUSH`, `last_frame_index`, `last_sign_request_sequence` 전송.
+6. `CV_RESULT`, `FALLBACK`, `ERROR` 중 확정 처리 결과 수신. 다음 문장은 새 utterance_id를 사용.
+7. `end_session.action=FLUSH_PENDING` 또는 `CANCEL_PENDING`으로 세션 종료. FLUSH_PENDING은 활성 문장과 경계를 함께 지정한다.
+
+모든 요청에는 `api_version=1`, 양수 `request_sequence`, 유효한 `timestamp`가 필요하다. 이 버전은 **내부 계약 버전**이며 외부 v2 명세의 버전과 다르다. ID는 1~128자 공백 없는 ASCII다. `timestamp`/`captured_at`은 UTC Z, 소수 초 0~9자리다.
+
+backend의 global sequence에는 음성/텍스트/다른 CONTROL도 있으므로 CV가 받는 request_sequence는 연속일 필요가 없다. frame_index 연속성과 FLUSH 경계는 별도 검사한다. `last_sign_request_sequence`는 이 문장에 수락된 SIGN_FRAME 요청 중 최댓값이다. STATUS/PREVIEW/다른 CONTROL 순번을 넣지 않는다. FLUSH 자신의 request_sequence는 이 값보다 커야 한다.
+
+동일 request_sequence 재전송은 **timestamp를 포함한 동일 메시지**를 사용한다. 다른 내용은 SEQUENCE_CONFLICT다. 이미 받은 동일 프레임도 추출에 다시 반영하지 않는다. 같은 식별자에 다른 JPEG/촬영 시각이 오면 거절한다. FLUSH의 SEQUENCE_GAP은 누락 프레임을 채운 뒤 동일 FLUSH를 재시도할 수 있다. 확정된 FLUSH는 추론을 다시 실행하지 않고 캐시 결과를 돌려준다.
+
+세션은 해당 RPC stream에 귀속된다. 다른 live stream의 동일 session_id는 SESSION_CONFLICT다. 연결 종료 시 미완료 문장은 취소·정리한다. reconnect/restart 복구는 backend에 보존된 원본 JPEG 전체를 순서대로 재생하는 방식이다. 메모리 상태의 자동 복구를 지원한다고 가정하지 않는다.
+
+## Backend 공통 API 매핑
+
+| 외부 요청/응답 | 내부 CV 계약 | 담당자 적용 사항 |
+|---|---|---|
+| START_SESSION | start_session / SESSION_READY | backend가 sessionId를 발급한 뒤 CV 호출, ready capability 전달 |
+| SIGN_FRAME | sign_frame / STATUS | 프레임 bytes·촬영 시각·문장 ID 전달; DB ACK와 CV 처리 상태 분리 |
+| CONTROL FLUSH/CANCEL/PAUSE/RESUME | control | 단일 활성 문장 원칙, pause 전 flush/cancel 필요 |
+| END_SESSION | end_session / SESSION_ENDED | 남은 문장 결과 또는 취소를 처리한 뒤 외부 세션 종료 |
+| PARTIAL_RESULT | 내부 PARTIAL_RESULT | 변경 가능한 gloss preview; 자연어 생성은 별도 |
+| SIGN_TO_SPEECH_RESULT | 내부 CV_RESULT 이후 downstream | gloss를 자연어/TTS와 결합해 backend가 최종 봉투 작성 |
+| FALLBACK | 내부 FALLBACK | 성공한 품질 거절, diagnostic_result를 자동 TTS 입력으로 사용하지 않음 |
+| ERROR | 내부 ERROR 또는 gRPC status | 공통 error code/retryable로 매핑; gRPC 상태 오류도 처리 |
+| AUDIO_CHUNK/TEXT_INPUT/SPEECH_TO_SIGN_RESULT | CV 호출 없음 | 다른 담당 경로로 라우팅 |
+
+API의 `payload.nonManualFeaturesEnabled`는 **질문 분류기 스위치**로 구현했다. absent는 true, false일 때 is_question/question_score/question_confidence를 미설정하고 QUESTION_DISABLED를 반환한다. 학습 특징의 얼굴 점을 지우지는 않는다. 문장 안에서 옵션/해상도/domainContext를 변경하지 않는다.
+
+PAUSE/RESUME는 활성 문장 없이 실행한다. CHANGE_MODE는 backend가 현재 문장을 flush/cancel한 뒤 라우팅을 바꾼다. CV 내부 계약에는 음성 모드나 MODE 전환 메시지를 추가하지 않았다.
+
+## confidence·FALLBACK·표정 calibration
+
+protobuf optional 필드는 **미설정과 false/0을 구분**해야 한다. Java는 `hasConfidence()/hasIsQuestion()`, Python은 `HasField()`를 사용한다. 수신 기본값 0/false를 미제공의 대체값으로 쓰지 않는다.
+
+현재 네트워크 JPEG의 출처는 서버가 `mediapipe`로 고정한다. 클라이언트가 OpenPose 출처를 지정할 필드는 없다. MediaPipe confidence는 미검증이므로 문장/토큰 confidence와 question_confidence는 미제공이다. raw_score와 question_score는 실험용 점수이며 confidence에 복사하지 않는다.
+
+정확도 우선 정책상 현재 정상 카메라 입력도 **FALLBACK(UNCALIBRATED_DOMAIN)**이 된다. 실험 화면에서 gloss를 보려면 `fallback.diagnostic_result`를 명시적으로 표시한다. 이를 최종 자연어/음성으로 자동 확정하지 않는다. 일반 웹캠 자동 통역 출시는 MediaPipe 도메인 검증/보정 이후 과제다.
+
+기존 TCN OpenPose threshold 0.99와 첨부 spec의 0.60은 서로 다른 정책이다. 현재 서비스는 JPEG만 받으므로 OpenPose의 높은 수락 정확도를 서비스에 그대로 적용할 수 없다. QA 실패/빈 gloss는 별도 품질 사유로 구분한다. 영상 미검출을 비질문 정답으로 만들지 않는다.
+
+질문 모델은 별도 얼굴 분류기이며 기존 Test F1=45.45%다. 질문 어미를 강제로 결정하는 신호로 사용하지 않는다. 사용자 개인 표정 calibration은 구현하지 않았고 `personal_expression_calibration=false`로 광고한다. 가짜 CALIBRATION_PROGRESS/100% 이벤트를 보내지 않는다.
+
+## 제한·중간 결과·취소
+
+제한은 `ai/config/cv-service-limits.json`에 있다. 기본은 한 stream당 세션/receipt 최대4개, 세션당 총 문장32개·요청4096개, 활성 문장1개, 문장450프레임/30초/64MiB, JPEG1MiB, gRPC 메시지4MiB, 최대1920×1080, reorder30프레임/decoded32MiB, 유휴 TTL60초다. 서버 최대8streams, 추출/결과 pool 각4개, 모델 동시 추론1개·대기 포함8개 제한이다. 종료 기록도 bounded cache에 남으므로 한도에 도달하면 새 session/stream을 사용한다.
+
+대형 메시지는 애플리케이션 admission 전에 gRPC RESOURCE_EXHAUSTED로 거부될 수 있다. STOMP 전체8MiB 한도와 별개다. STATUS의 processed_frame_index는 추출 완료의 연속 watermark이고 accepted_frame_index는 구멍이 있을 수 있는 수신 최댓값이다. backend는 ACK와 독립적으로 backlog를 관리한다.
+
+선언 FPS15만 지원하며 관측 평균12~18fps, 연속 촬영 공백200ms 이하를 검증한다. 이 허용 범위는 시각 흔들림/실험 QA 범위이며 정확도 보정 범위 확장을 뜻하지 않는다. 저FPS를 복제해 채우지 않는다. 시각 반올림 때문에 정상15fps 프레임을 건너뛰지 않도록 nearest-grid sampler를 사용한다. 기존 benchmark 캐시/시간 정책과 새 `mediapipe-capture15-nearest-grid-v1-restore30` 정책을 구분한다.
+
+preview는 기본 false다. 별도 limits JSON에서 `preview_enabled=true`로 켜고 내부 Preview를 요청하면, 처리 완료된 prefix가15프레임 이상이고 queue가 비었으며 이전 요청으로부터500ms 이상일 때 임시 결과를 계산한다. 완료 문장 보정 확률은 미제공이다. preview는 대기열에 쌓지 않고 모델이 바쁘거나 확정 요청이 기다리면 생략한다. noncausal TCN이므로 뒤 프레임에 따라 앞 gloss도 바뀐다.
+
+FLUSH 뒤 preview는 폐기하고, 취소 뒤 늦은 최종 결과도 내보내지 않는다. 실행 중 native 추출/모델 호출 자체를 강제 중단하지는 못한다. deadline/cancel 이후 결과를 버리고 호출이 반환되면 자원을 정리한다. 5초 final timeout은 처리 제한이며 3초 서비스 SLO 달성의 증거가 아니다.
+
+## 로컬 검증과 실행 예제
+
+서비스를 띄운 터미널과 별도 터미널에서:
+
+```bash
+PYTHONPATH=ai/src .venv/bin/python ai/scripts/replay_cv_stream.py \
+  --video /path/to/sentence.mp4 --output /tmp/cv-replay.json
+```
+
+`--disable-question`, `--preview`, `--target`, `--timeout` 지원. JPEG를3장씩 보내고 추출 watermark를 확인하면서 진행한다. 이 도구의 JSON은 결과를 사람이 읽기 위한 저장 형식이며, 네트워크 데이터는 Protobuf다.
+
+실제 서버를 임시 포트에 띄워 자동 종료까지 시험:
+
+```bash
+PYTHONPATH=ai/src .venv/bin/python ai/scripts/smoke_cv_service.py \
+  --video /path/to/sentence.mp4 --output /tmp/cv-smoke.json
+```
+
+개발 회귀 검사는 `PYTHONPATH=ai/src .venv/bin/python -m pytest -q cv_ai_ignore/tests ai_cv_ignore/ai/tests`다. loopback port를 사용할 수 있는 환경에서 실행한다. 가중치가 없는 clone에서는 실제 TCN 보존 검사1개가 skip될 수 있다.
+
+[구현/평가 기록](../ai/config/cv-service-verification.json)에 근거를 남긴다. 현재 기록은 한 MP4의 실행 검사이며 새로운 인식 정확도 벤치마크나 다중 사용자 부하 보장이 아니다. STOMP converter·Java/TypeScript binding·DB ACK·LLM/TTS·외부 전체 API 왕복은 backend/frontend 담당자의 연동 확인이 남아 있다.

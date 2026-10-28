@@ -1,0 +1,51 @@
+"""Start the real service on an ephemeral local port and replay a supplied video."""
+from dataclasses import replace
+from pathlib import Path
+import argparse,json
+import torch
+
+from cv_pipeline.cv_service import CvServicer,create_server,ROOT
+from cv_pipeline.inference_worker import InferenceWorker
+from cv_pipeline.proto.cv.v1 import cv_service_pb2 as pb
+from cv_pipeline.stream_session import StreamLimits
+from replay_cv_stream import replay
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--video',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
+    a=p.parse_args()
+    if a.output.exists():raise FileExistsError(a.output)
+    torch.set_num_threads(4)
+    worker=InferenceWorker(ROOT/'ai/artifacts/sentence-tcn-gpu-benchmark-v1/runs/tcn/seed-42/best.pt',
+                           ROOT/'ai/config/inference_profiles/tcn-seed-42.json')
+    limits=replace(StreamLimits(),preview_enabled=True)
+    servicer=CvServicer(worker,limits=limits)
+    server,port=create_server(servicer,'127.0.0.1:0');server.start()
+    try:
+        normal=replay(f'127.0.0.1:{port}',a.video,preview=True)
+        disabled=replay(f'127.0.0.1:{port}',a.video,non_manual=False)
+        for run in (normal,disabled):
+            assert run['final']['type']=='FALLBACK'
+            assert run['final']['fallback']['reason']=='UNCALIBRATED_DOMAIN'
+            result=run['final']['fallback']['diagnostic_result']
+            assert 'confidence' not in result and 'question_confidence' not in result
+            assert all('confidence' not in token for token in result['token_confidences'])
+            assert result['input_frames']==run['frames'], 'Rounded15fps captures must not be lost'
+            assert result['model_frames']==2*result['input_frames']-1
+        assert disabled['final']['fallback']['diagnostic_result']['question_status']=='QUESTION_DISABLED'
+        assert 'is_question' not in disabled['final']['fallback']['diagnostic_result']
+        partial=[e for e in normal['events'] if e['type']=='PARTIAL_RESULT']
+        assert partial and all('confidence' not in e['result'] for e in partial)
+        assert all(e['result']['calibration_status']=='PARTIAL_NOT_CALIBRATED' for e in partial)
+        payload={'status':'passed','normal':normal,'question_disabled':disabled,
+                 'partial_count':len(partial),'scope':'Two execution paths for one MP4, not an accuracy/latency benchmark.'}
+        a.output.parent.mkdir(parents=True,exist_ok=True)
+        with a.output.open('x') as handle:json.dump(payload,handle,ensure_ascii=False,indent=2)
+        print(json.dumps({'status':'passed','frames':normal['frames'],'partial_count':len(partial),
+            'glosses':normal['final']['fallback']['diagnostic_result']['glosses'],
+            'flush_roundtrip_ms':[normal['flush_roundtrip_ms'],disabled['flush_roundtrip_ms']]},ensure_ascii=False))
+    finally:server.stop(0).wait();servicer.close()
+
+
+if __name__=='__main__':main()
