@@ -1,5 +1,7 @@
 # 문장 수어 모델 최종 벤치마크와 개발 기본 모델
 
+이 문서는 기존 CPU 비교 스냅샷이다. 2026-10-28의 동일 GPU 추가 측정과 웹 환경 적용 판단은 [bench_mark_final.md](bench_mark_final.md)를 확인한다.
+
 갱신 시각: **2026-10-27T17:30:00+09:00**. 세 모델의 3-seed 학습·검증·export·속도/크기 측정·test·export 품질 대조를 모두 확인했다. **개발 기본 모델은 TCN seed 42**다. 세 모델 모두 원천 입력 QA 실패 1개를 포함한 `completed_with_input_failure` 상태다.
 
 ## 근거와 선택 규칙
