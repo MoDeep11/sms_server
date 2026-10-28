@@ -10,9 +10,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXPERIMENTS = {
-    "bilstm": "sentence-benchmark-v1",
-    "tcn": "sentence-tcn-benchmark-v1",
-    "stgcn": "sentence-stgcn-benchmark-v2",
+    "bilstm": "sentence-bilstm-gpu-benchmark-v1",
+    "tcn": "sentence-tcn-gpu-benchmark-v1",
+    "stgcn": "sentence-stgcn-gpu-seed42-v1",
 }
 
 
@@ -24,13 +24,17 @@ def digest(path: Path) -> str:
     return result.hexdigest()
 
 
-def prepare(server: Path, output: Path) -> dict:
+def prepare(server: Path, output: Path, experiment: Path | None = None) -> dict:
     server, output = server.resolve(), output.resolve()
     if output.exists():
         raise FileExistsError(f"출력 폴더가 이미 존재합니다: {output}. 새 경로를 지정하세요.")
     runtime = server / "ai" / "src" / "cv_pipeline"
     if not runtime.is_dir():
         raise FileNotFoundError(f"CV 소스가 없습니다: {runtime}")
+    experiment_root = experiment.resolve() if experiment is not None else server / 'ai/artifacts/cv15-final-v2'
+    summary = json.loads((experiment_root/'reports/summary.json').read_text())
+    if not summary['status'].startswith('completed'):
+        raise ValueError('15fps 평가와 auxiliary 학습이 완료된 뒤 패키지를 준비하세요.')
     assets = []
     for model, experiment in EXPERIMENTS.items():
         root = server / "ai" / "artifacts" / experiment
@@ -41,19 +45,24 @@ def prepare(server: Path, output: Path) -> dict:
             status = "diagnostic_only"
         if not checkpoint.is_file():
             raise FileNotFoundError(f"모델 파일이 없습니다: {checkpoint}. 이 파일은 Git에 포함되지 않습니다.")
-        assets.append((model, checkpoint, status))
-    manifest = server / "ai" / "artifacts" / "sentence-benchmark-v1" / "data" / "sentences.jsonl"
-    sample = None
+        profile = experiment_root/'profiles'/f'{model}-seed-42.json'
+        if json.loads(profile.read_text())['checkpoint_sha256'] != digest(checkpoint):
+            raise ValueError(f'보정 파일과 checkpoint가 다릅니다: {model}')
+        assets.append((model, checkpoint, status, profile))
+    manifest = experiment_root/'data/manifest.jsonl'
+    samples = {}
     with manifest.open(encoding="utf-8") as handle:
         for line in handle:
             record = json.loads(line)
-            if record["split"] == "val" and len(record["glosses"]) > 1:
+            if record['signer_id']=='REAL08' and record['input_status']=='ok':
+                name = 'question' if record['is_question'] else 'sentence' if len(record['glosses'])>1 else None
+                if name is None or name in samples:
+                    continue
                 candidate = Path(record["features_path"])
-                candidate = candidate if candidate.is_absolute() else manifest.parent / candidate
+                candidate = candidate if candidate.is_absolute() else experiment_root / candidate
                 if candidate.is_file():
-                    sample = record, candidate
-                    break
-    if sample is None:
+                    samples[name] = record, candidate
+    if len(samples)!=2:
         raise FileNotFoundError("데모용 validation 문장 NPZ를 찾을 수 없습니다.")
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".sms-demo-", dir=output.parent))
@@ -63,13 +72,22 @@ def prepare(server: Path, output: Path) -> dict:
                 "requirements.txt", "requirements-camera.txt", "README.md", ".gitignore"
             }):
                 shutil.copy2(source, staging / source.name)
-        shutil.copytree(runtime, staging / "runtime" / "cv_pipeline",
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        inventory = {"default_model": "tcn", "default_seed": 42, "models": {}}
-        for model, checkpoint, status in assets:
+        runtime_target = staging/'runtime/cv_pipeline'
+        runtime_target.mkdir(parents=True)
+        for name in ['__init__.py','canonical_schema.py','preprocess.py','model.py','sequence.py',
+                     'sentence_tcn.py','sentence_stgcn.py','sentence_runtime.py','sentence_session.py',
+                     'cv_result.py','build_sentence_features.py','build_sentence_manifest.py',
+                     'aihub_openpose_adapter.py','extract_mediapipe.py','webcam_demo.py']:
+            shutil.copy2(runtime/name,runtime_target/name)
+        default_model = json.loads((experiment_root/'selection.json').read_text())['default_model']
+        inventory = {"default_model": default_model, "default_seed": 42, "models": {},'input_fps':15,
+                     'source':'aihub_openpose','cv_result_schema':'cv-result-v2',
+                     'benchmark_summary_sha256':digest(experiment_root/'reports/summary.json')}
+        for model, checkpoint, status, profile in assets:
             destination = staging / "models" / model / "best.pt"
             destination.parent.mkdir(parents=True)
             shutil.copy2(checkpoint, destination)
+            shutil.copy2(profile,destination.parent/'inference-profile.json')
             checksum = digest(checkpoint)
             if digest(destination) != checksum:
                 raise OSError(f"모델 복사 hash 불일치: {model}")
@@ -77,16 +95,17 @@ def prepare(server: Path, output: Path) -> dict:
                 "path": str(destination.relative_to(staging)), "status": status,
                 "source": str(checkpoint.relative_to(server)),
                 "bytes": destination.stat().st_size, "sha256": checksum,
+                'profile_sha256':digest(destination.parent/'inference-profile.json'),
             }
-        record, feature = sample
-        destination = staging / "samples" / "sentence.npz"
-        destination.parent.mkdir()
-        shutil.copy2(feature, destination)
-        inventory["sample"] = {
-            "path": "samples/sentence.npz", "sample_id": record["sample_id"],
-            "split": "val", "reference_glosses": record["glosses"], "sha256": digest(destination),
-            "note": "예제의 reference는 추론 입력으로 전달되지 않습니다.",
-        }
+        inventory['samples']={}
+        for name,(record,feature) in samples.items():
+            destination=staging/'samples'/f'{name}.npz';destination.parent.mkdir(exist_ok=True)
+            shutil.copy2(feature,destination)
+            inventory['samples'][name]={'path':f'samples/{name}.npz','sample_id':record['sample_id'],
+                                       'split':'val','reference_glosses':record['glosses'],
+                                       'reference_is_question':record['is_question'],'sha256':digest(destination),
+                                       'note':'정답은 추론 입력으로 전달하지 않으며 사람이 비교할 때만 사용합니다.'}
+        inventory['sample']=inventory['samples']['sentence']
         (staging / "model-manifest.json").write_text(
             json.dumps(inventory, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         staging.rename(output)
@@ -100,8 +119,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server-root", type=Path, default=HERE.parent)
     parser.add_argument("--output", type=Path, default=HERE.parent.parent / "sms-demo")
+    parser.add_argument('--experiment-root',type=Path,help='완료된15fps 실험 경로')
     args = parser.parse_args()
-    inventory = prepare(args.server_root, args.output)
+    inventory = prepare(args.server_root, args.output,args.experiment_root)
     print(json.dumps({"output": str(args.output.resolve()), **inventory}, ensure_ascii=False, indent=2))
 
 

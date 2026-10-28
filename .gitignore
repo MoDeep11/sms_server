@@ -88,4 +88,5 @@ ai_cv_ignore/backend/build/
 ai_cv_ignore/backend/out/
 !ai_cv_ignore/backend/gradle/wrapper/gradle-wrapper.jar
 ai_cv_ignore/**/__pycache__/
+cv_ai_ignore/**/__pycache__/
 .pytest_cache/

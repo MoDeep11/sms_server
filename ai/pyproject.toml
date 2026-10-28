@@ -14,6 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+experiments = [
+    "scikit-learn==1.7.2",
+]
 dev = [
     "mediapipe>=0.10.14,<0.11",
     "onnx>=1.16,<2",

@@ -1,0 +1,227 @@
+"""Render handover and benchmark from completed immutable experiment evidence."""
+import argparse
+from datetime import datetime
+from pathlib import Path
+import json
+import statistics
+from zoneinfo import ZoneInfo
+
+ROOT=Path(__file__).resolve().parents[2]
+
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--experiment',type=Path,default=ROOT/'ai/artifacts/cv15-final-v2')
+    args=parser.parse_args();experiment=args.experiment.resolve()
+    summary=json.loads((experiment/'reports/summary.json').read_text())
+    if not summary['status'].startswith('completed'):raise ValueError('Experiment incomplete')
+    names={'bilstm':'BiLSTM','tcn':'TCN','stgcn':'ST-GCN'}
+    default=summary['selection']['default_model'];selected=names[default]
+    experiment_label=str(experiment.relative_to(ROOT)) if experiment.is_relative_to(ROOT) else str(experiment)
+    development_comparison=', '.join(f"{names[r['model']]}{r['mean_multi_wer']:.6f}" for r in summary['selection']['candidates'])
+    delta=summary['latency']['bilstm']['cv_result']['p95_ms']['process_median']-summary['latency']['tcn']['cv_result']['p95_ms']['process_median']
+    completed=datetime.fromisoformat(summary['completed_utc']).astimezone(ZoneInfo('Asia/Seoul')).strftime('%Y-%m-%d %H:%M KST')
+    def aggregate(rows,key):
+        values=[r[key] for r in rows]
+        return f'{statistics.mean(values)*100:.4f} ± {statistics.stdev(values)*100:.4f}'
+    quality=['| 모델 | 입력/모델 시간축 | Multi Macro F1 % ↑ | WER % ↓ | 문장 완전 일치 % ↑ |',
+             '|---|---|---:|---:|---:|']
+    for model in names:
+        original=json.loads((ROOT/'ai/artifacts'/ {'bilstm':'sentence-bilstm-gpu-benchmark-v1','tcn':'sentence-tcn-gpu-benchmark-v1','stgcn':'sentence-stgcn-gpu-seed42-v1'}[model]/'reports/summary.json').read_text())
+        rows=[r for r in summary['rows'] if r['model']==model]
+        for label,values in [('원래 약30fps / 원래 시간축',[r['test']['closed_multi'] for r in original['rows']]),
+                              ('15fps / 직접15fps',[r['native15_quality']['multi'] for r in rows]),
+                              ('15fps / 보간 복원30fps',[r['quality']['multi'] for r in rows])]:
+            quality.append(f"| {names[model]} | {label} | {aggregate(values,'aligned_token_macro_f1_ref_supported')} | {aggregate(values,'wer')} | {aggregate(values,'sentence_exact_match')} |")
+    latency=['| 모델 seed42 | 직접15fps gloss p50/p95 ms | 15→30 복원+gloss p50/p95 ms | 15→30 복원+CTC점수/보정/질문 p50/p95 ms |',
+             '|---|---:|---:|---:|']
+    for model in names:
+        def pair(scope):
+            d=summary['latency'][model][scope]
+            return f"{d['p50_ms']['process_median']:.3f} / {d['p95_ms']['process_median']:.3f}"
+        latency.append(f"| {names[model]} | {pair('native15_gloss')} | {pair('gloss')} | {pair('cv_result')} |")
+    size=['| 모델 seed42 | 활성 파라미터 | FP32 TorchScript MiB | 모델별 보정/질문 profile KiB |', '|---|---:|---:|---:|']
+    calibration=['| 모델 seed42 | 문장 Brier 원점수→보정 | 문장 ECE10 원점수→보정 | 토큰 Brier 원점수→보정 | 수락 비율/수락 문장 완전 일치율 % |',
+                 '|---|---:|---:|---:|---:|']
+    for model in names:
+        row=next(r for r in summary['rows'] if r['model']==model and r['seed']==42)
+        source=json.loads((ROOT/'ai/artifacts'/ {'bilstm':'sentence-bilstm-gpu-benchmark-v1','tcn':'sentence-tcn-gpu-benchmark-v1','stgcn':'sentence-stgcn-gpu-seed42-v1'}[model]/'reports/summary.json').read_text())
+        original=next(r['size'] for r in source['rows'] if r['seed']==42)
+        size.append(f"| {names[model]} | {original['active_inference_parameters']:,} | {original['export_artifact_bytes']/2**20:.3f} | {row['aux_profile_bytes']/1024:.2f} |")
+        c=row['calibration']
+        def cal_pair(raw,cal,key):
+            return f"{c[raw][key]:.5f} → {c[cal][key]:.5f}" if c[cal] else '보정 데이터 부족'
+        acceptance=c.get('acceptance')
+        accepted=f"{acceptance['coverage_all']*100:.2f} / {acceptance['exact_accuracy_accepted']*100:.2f}" if acceptance and acceptance['exact_accuracy_accepted'] is not None else '미제공'
+        calibration.append(f"| {names[model]} | {cal_pair('sequence_raw','sequence_calibrated','brier')} | {cal_pair('sequence_raw','sequence_calibrated','ece10')} | {cal_pair('token_raw','token_calibrated','brier')} | {accepted} |")
+    q=summary['question'];qtable=['| 구분 | 유효/전체 표본 | 질문 수 | Precision | Recall | 질문 F1 | 비질문 오탐률 | AP |', '|---|---:|---:|---:|---:|---:|---:|---:|']
+    for label,d in [('개발 REAL08',q['development']),('Test REAL17/18',q['test'])]:
+        qtable.append(f"| {label} | {d['n']}/{d.get('total_test',d['n'])} | {d['positive']} | {d['precision']:.4f} | {d['recall']:.4f} | {d['f1']:.4f} | {d['false_positive_rate']:.4f} | {d['average_precision']:.4f} |")
+    question_assessment=('질문 인식 성능은 제한적이다. 현재 데이터를 이용한 기능 구현·평가를 완료했지만, 자연 문장 질문을 안정적으로 판별하는 완성된 문법 모델로 주장하지 않는다.'
+                         if q['test']['f1']<.8 else '이 기존 데이터에서의 질문 판별 성능이며 새로운 수행자·자연 문장 조합으로 일반화 검증한 결과는 아니다.')
+    report=f'''# 최종 CV 벤치마크 — 15fps·confidence·질문 판별
+
+완료: **{completed}**. 기준 실험: `{experiment_label}`. 이전 약30fps 실험은 보존했다. 기계 판독 근거는 [최종 evidence](ai/config/cv15-final-evidence.json), 과거 기록은 [보관 폴더](cv_ai_ignore/README.md)에 있다.
+
+## 1. 최종 선택과 완료 범위
+
+**기본 모델은 {selected} seed42**다. REAL08 개발 데이터의 다중 gloss WER를3seed 평균으로 비교하고 F1을 보조 기준으로 선택했다. Test로 모델·seed·threshold를 고르지 않았다. 기본 seed는42를 유지했다.
+
+개발 multi WER 평균은 {development_comparison}이었다. 기본 모델은 품질을 우선하고 TCN은 속도/크기 대안으로 보존한다. 최종 CV 처리 p95의 BiLSTM-TCN 차이는약{delta:.2f}ms로3초 예산의약{delta/3000*100:.2f}%다. 이 상대 비용만으로 전체3초 달성을 보장하지 않으며, 다른 동시 요청·장치에서의 자원 제약은 별도 확인한다. Test F1 차이의 통계적 유의성이나 모든 항목에서의 우월성을 주장하지 않는다.
+
+최종 경로는 **OpenPose15fps 관측 → 좌표 보간으로 기존 모델의30fps 시간축 복원 → 문장 CTC+신뢰도 보정 / 별도 질문 판별기 → CV Result**다. 세 gloss 모델의 기존 GPU 가중치를 그대로 사용했으며 전체 재학습은 하지 않았다. 질문 분류기와 신뢰도 보정기만 별도로 학습했다.
+
+15fps를 직접 넣으면 개발 평가에서 gloss 누락이 늘었다. 이를 보고 시간축 복원을 추가했으며, 이는 기존15fps 관측 사이의 보간이다. 삭제된 원본 프레임이나 새로운 시각 정보를 복구한 것이 아니다. 아래 표에서 **직접15fps와15fps입력/복원30fps를 분리**한다. 얼굴 질문 분기는 보간 전15fps 특징을 사용한다.
+
+**MediaPipe 재추출·웹 일반화·LLM/TTS 전체3초 응답은 이번 평가 범위에 포함하지 않는다.** 카메라/영상 입출력 코드는15fps·PTS/도착시간·canonical 매핑에 맞게 수정했지만, OpenPose 보정 확률을 MediaPipe에 그대로 적용하지 않는다.
+
+## 2. 데이터와 누출 방지
+
+- 공통 Train/Validation/Test=8,262/1,181/1,187문장. Test multi=1,099문장. Train 수행자14명, val REAL06/08, test REAL17/18이다.
+- 질문 정답은 사용자가 확인한 정책을 적용했다. 의문형 표시가 있으면 문장 전체 질문, 없거나 비어 있으면 비질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)의 annotation/label hash를 검증했다.
+- 질문 양성은 train216/val32/test31개다. 전체279개 중277개는 단일 gloss, 다중 gloss는2개다. Test 질문31개는 모두 단일 gloss다.
+- 질문 분류기는 Train만 학습한다. **REAL06은 confidence/질문 점수 보정**, **REAL08은 후보/threshold/기본 모델 선택**에 사용했다. 보정과 모델 선택을 마친 profile hash를 동결한 후 Test를 평가했다.
+- 기존 gloss checkpoint는 과거 val 전체로 선택한 자산이고 Test 관측 이력도 있다. 이번 작업을 새 독립 미관측 test나 전체 실험의 최초 사전등록으로 주장하지 않는다. 개발 확장 이력은 protocol에 남겼다.
+- Train/Test 수행자·sample ID·촬영 단위 ID·원천 경로는 겹치지 않는다. 이는 manifest 식별자 감사이며 원본 MP4 전체의 hash/영상 내용을 전량 대조한 것은 아니다. Test1,187개 중1,186개의 정답 gloss 배열은 Train에도 있다. 익숙한 문장 구성의 새 수행자 평가이며 새 조합 일반화는 제한적이다.
+- 원천 QA 실패 `NIA_SL_SEN0734_REAL17_F`는 기존 정책대로 빈 gloss 예측으로 분모에 포함했다. 유효 특징/질문 출력은1,186개이며 QA 거부는1개다.
+
+## 3. 세 모델의30fps와15fps 인식 품질
+
+각 품질은 seeds42/123/2026의 평균±표본 표준편차다. % 표기의 ±는 %p다. Macro F1은 Levenshtein 정렬 후 reference support가 있는 gloss의 corpus F1 평균이다. WER=(대치+삭제+삽입)/정답 토큰 수이며 낮을수록 좋다. 완전 일치는 gloss 배열 내용과 순서가 모두 같은 문장 비율이다.
+
+{chr(10).join(quality)}
+
+직접15fps는 기존 가중치의 입력 시간축을 바꾼 결과다. 최종 선택 경로의 높은 점수를 직접15fps 모델의 결과로 바꿔 말하지 않는다. 약30fps 원본 실험은 [이전 GPU 비교](cv_ai_ignore/docs/pre-cv15/bench_mark_final.md)에 있다.
+
+## 4. GPU 지연과 Model Size
+
+동일 물리 GPU1 TITAN Xp, Torch2.9.1+cu126, eager FP32, batch1·동시 요청1·CPU intra4/inter1이다. 길이별 warmup20/측정100 및 실제 validation1,181개를 사용했고, 각 모델/구간마다 독립3 process를 순차 실행했다. 표는 process별 p50/p95의 중앙값이다. 같은 입력의 model-only 실행 직후 recognition을 재는 기존 순서 문제를 피했다.
+
+{chr(10).join(latency)}
+
+복원+gloss에는 보간/특징 재계산·CPU→GPU 전송·forward·decode가 포함된다. 마지막 열에는 CTC 발생 점수·문장/토큰 보정·얼굴 특징·질문 판별도 포함된다. RAM에 준비된 특징 이후의 처리이며 파일 읽기·모델 로드·영상 decode·MediaPipe·서비스 QA 어댑터/네트워크·LLM/TTS·브라우저 재생을 포함한 E2E가 아니다. CPU 전용 코어 격리나 고정 GPU 클럭은 적용하지 않았다.
+
+{chr(10).join(size)}
+
+Model Size는 같은 FP32 TorchScript 자체를 비교하고 auxiliary JSON을 별도 열로 표시했다. 공통 Python runtime·Torch/CUDA 설치·RAM/VRAM·optimizer는 이 열에서 제외한다. 노트북 패키지는 원본 eager checkpoint를 포함하므로 이 TorchScript 크기와 다르다. 실제 전달 파일의 bytes/hash는 `model-manifest.json`에 기록한다.
+
+## 5. Confidence 보정 결과
+
+CTC greedy의 non-blank 발생별 점수와 배열의 CTC log probability 등을 계산한다. 같은 gloss가 blank를 사이에 두고 반복되면 서로 다른 발생으로 보존한다. blank 프레임 점수를 평균해 문장 정답 확률로 쓰지 않는다.
+
+- 토큰 보정 target은 편집 정렬된 각 예측 발생의 정답/오답이다. 삭제된 gloss는 출력 발생이 없으므로 토큰 점수만으로 잡을 수 없다.
+- 문장 보정 target은 전체 배열 완전 일치다. `confidence`와 `sentence_confidence`는 같은 값이며 `confidence_scope=sentence_exact_match`다.
+- 모델/seed별로 REAL06에서 표준화 로지스틱 보정기를 학습했다. REAL08에서 수락 비율80% 이상 조건의 수락 문장 정확도를 기준으로 review threshold를 선택하고 동결했다.
+
+아래는 seed42의 유효 Test 입력 기준이며, 수락 비율은 QA 거부를 포함한 전체 요청 기준이다. Brier/ECE는 낮을수록 좋다. Test 숫자를 보고 보정이나 threshold를 바꾸지 않았다.
+
+{chr(10).join(calibration)}
+
+보정 전후 값이 모든 모델·모든 지표에서 개선된다고 보장하지 않는다. 보정값은 이 OpenPose15fps/시간축복원/decoder/가중치 조합에 묶인 점추정이다. 다른 수행자·카메라·MediaPipe에 대한 정답 확률 보장은 없다. 보정 불가·도메인 불일치·입력 거부는 null로 구분한다. 저신뢰 때문에 토큰을 삭제하거나 LLM으로 추측해 채우지 않는다.
+
+## 6. 학습형 is_question 결과
+
+선택: **{q['selected']}**, threshold={q['threshold']:.6f}. 절대 얼굴 형상과 시간 구간 간 상대 변화 특징을 개발 데이터에서 비교했다. 눈 중심/눈 간 거리 기준 얼굴 국소 좌표를 사용하고3개 시간 구간의 통계·변화량을 요약한다. 상대 변화의 첫 구간은 실제 무표정이라고 가정하지 않는다. 문장 ID·수행자 ID·정답 tag·gloss 배열·문장 길이를 분류기 입력으로 쓰지 않았다.
+
+후보는 정규화 로지스틱 회귀, 얕은 결정트리, 랜덤포레스트다. tree 분기는 train에서 자동 학습했으며 수동 눈썹 threshold를 작성하지 않았다. 질문 점수 보정은 REAL06, 모델·판정 threshold 선택은 REAL08의 질문 F1→낮은 오탐률 순으로 수행했다.
+
+{chr(10).join(qtable)}
+
+Test confusion: TP={q['test']['tp']}, FP={q['test']['fp']}, FN={q['test']['fn']}, TN={q['test']['tn']}, 판별 불가={q['test']['unavailable']}개. 항상 비질문이라고 해도 전체 accuracy는약97.4%이므로 이를 단독 성능 지표로 삼지 않았다. AP는 average precision이며 양성 precision-recall 성능을 요약한다.
+
+**{question_assessment}** 얼굴 관측이 부족하면 `is_question=null`이다. `question_confidence`는 gloss confidence와 다른 target이며 별도 필드다. 얼굴의 기하 변화와 질문 의도 사이의 일반화는 추가 검증 대상이다.
+
+## 7. 최종 runtime과 남는 한계
+
+`SentenceSession`은 기존 시작/종료·전체 문장 CTC를 유지한다. 최신 profile을 지정하면15fps 입력/복원 정책, 단어·문장 confidence, 별도 질문 모델, QA/검토 상태를 통합한다. `glosses`와 기존 `predicted_glosses`를 함께 제공한다. `ctc_emission_span`은 모델 시간축의 발생 범위이고 물리적 단어 경계가 아니다. 보간 경로의 시간축은30fps이며 첫 제공 샘플 기준 emission 시간을 별도 표시한다.
+
+MediaPipe 경로는15fps 목표, PTS 우선/불가 시 FPS 추정, 실제 도착시간 보존, pose visibility mask, 좌우/바깥 입술 순서를 맞춘 version2 매핑을 적용했다. 이 코드 수정은 MediaPipe 정확도 검증을 대신하지 않는다. MediaPipe 입력에는 `confidence=null`, `question_confidence=null`, `question_status=experimental_domain_transfer`를 표시하고 검토 대상으로 반환한다. 원점수와 질문 예측은 실험용으로 볼 수 있다.
+
+3초 목표의 잠정 경계는 종료 버튼→첫 통역 음성 재생이다. 위 GPU 수치로 달성을 선언하지 않는다. MediaPipe/영상 처리·LLM·TTS·대기·전송을 포함한 실측, no_sign/OOV·조작 동작·긴 문장·새 문장 조합의 거절/강건성 평가는 후속 과제다. 현재 QA는 완전한 비수어 탐지기나 문법 판별기가 아니다.
+
+## 8. 재현과 보존
+
+- [최종 검증 결과](ai/config/cv15-final-verification.json): 회귀176개, 특징10,629개 hash/시간/차분, 동결 profile9개,27개 latency process의 raw39,987건 hash와 p50/p95 재계산을 확인했다. 질문 runtime은 유효 Test1,186개에서 평가용 특징과 동일 점수/판정을 반환했다.
+- 독립 노트북 패키지에서3개 모델의 일반/질문 예제6개와 실제 MP4 한 개의 MediaPipe 처리 경로를 확인했다. MP4 한 개의 실행 성공은 정확도 벤치마크가 아니다. 물리 웹캠/GUI와 사용자의 실제 노트북 환경은 직접 시험하지 않았다.
+- 유지 코드: `ai/src/cv_pipeline/cv_result.py`, `sentence_session.py`, `extract_mediapipe.py`, `preprocess.py`.
+- 실험: `ai/scripts/run_cv15_campaign.py`, `run_cv15_final.py`. 학습 의존성은 `ai[experiments]`의 scikit-learn1.7.2이며 노트북 runtime에는 필요하지 않다.
+- 원시 특징·예측·각 요청 latency·profile·동결 protocol·export 대조는 `{experiment_label}`에 있고 Git 제외다. 최종 요약과 seed42 profile은 `ai/config/`에 보존한다.
+- 원본 약30fps NPZ와9개 checkpoint·기존 summary의 hash를 검증해 보존했다. 과거 문서·개발 검사는 [cv_ai_ignore](cv_ai_ignore/README.md)에 있다.
+- 같은 출력 경로를 덮어쓰지 않는다. 반복 실험은 새 native 결과를 만든 뒤 `run_cv15_final.py --source-openpose15 /새/native --output /새/final`로 분리한다.
+- 노트북 실행과 결과 읽기는 [sms-demo 안내](sms-demo/README.md)를 따른다. 원본 가중치가 Git에 없으므로 clone만으로 모델이 준비되지는 않는다.
+'''
+    (ROOT/'bench_mark_final.md').write_text(report)
+    handover=f'''# CV 개발 인수인계 — 15fps 최종 통합
+
+갱신: **{completed}**. 기본 모델 **{selected} seed42**. **15fps 관측→보간된30fps 모델 시간축→문장 CTC+confidence/질문 판별** 경로를 사용한다. 선택 근거·성능·한계는 [최종 벤치마크](bench_mark_final.md), 원본 수치는 [evidence](ai/config/cv15-final-evidence.json)를 따른다.
+
+## 완료한 작업
+
+- 기존 OpenPose 정규화 좌표 캐시를 시간 기준15fps로 선택하고 delta를 다시 계산했다. 원천/기존 결과를 덮어쓰지 않았다. 직접15fps와 시간축복원 경로를 세 모델3seed로 비교했다.
+- 기존 GPU 학습 가중치는 유지했다. 개발 데이터에서 시간축복원이 유리함을 확인하고 기본 모델을 선택한 뒤 Test를 평가했다.
+- 사용자 확인 정책으로 문장 질문 라벨10,630개를 준비했다. 표시 없음/빈 속성은 비질문, 의문형 tag는 문장 전체 질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)을 확인한다.
+- 질문 모델은 Train14명으로 학습했다. REAL06은 점수 보정, REAL08은 모델/threshold 선택, REAL17/18은 평가다. 선택 질문 모델은 `{q['selected']}`다.
+- 모델별 토큰·문장 confidence 보정과 검토 threshold를 추가했다. 토큰 점수는 CTC 발생별이며 blank/반복을 구분한다.
+- `glosses`, `predicted_glosses`, `token_confidences`, `confidence`, `is_question`, 질문 점수/상태, 입력 출처/시간 정책을 반환한다. 질문 관측 실패와 gloss 오류를 구분한다.
+- MediaPipe 영상/웹캠 입력은15fps·시간 보존·pose visibility·canonical v2 매핑에 맞췄다. OpenPose 보정값을 MediaPipe 확률처럼 표시하지 않는다.
+- 세 모델 seed42의 실제 TorchScript를 CUDA에서 유효 val1,181/test1,186개와 대조해 gloss 배열 일치를 확인했다. 휴대용 auxiliary JSON은 학습용 라이브러리 없이 계산한다.
+- 회귀176개, raw latency39,987건 재계산, 전체15fps 특징과 profile hash, 실제 일반/질문 예제6개 및 MediaPipe MP4 한 개의 처리 경로를 확인했다. [최종 검증](ai/config/cv15-final-verification.json)을 참고한다. 물리 웹캠/GUI와 실제 사용자 노트북은 직접 시험하지 않았다.
+
+## 실행
+
+노트북 전달 패키지 생성:
+
+```bash
+python sms-demo/prepare_demo.py --output /새/경로/sms-demo
+```
+
+패키지 폴더에서 Python3.10~3.12 가상환경을 만들고 requirements를 설치한다.
+
+```bash
+python test_bilstm.py --sample
+python test_tcn.py --sample
+python test_stgcn.py --sample
+python test_bilstm.py --sample-question
+```
+
+카메라/영상은 `requirements-camera.txt`를 추가 설치하고 `--camera 0` 또는 `--video 파일.mp4`를 사용한다. Space 시작/종료, r 초기화, q/ESC 종료다. 상세 옵션과 null/검토 상태 의미는 [데모 안내](sms-demo/README.md)에 있다.
+
+## 구현 위치
+
+| 파일 | 역할 |
+|---|---|
+| `ai/src/cv_pipeline/cv_result.py` |15fps 선택, 모델 시간축 복원, CTC 발생 점수, 얼굴 요약, portable 보정/질문 판별 |
+| `ai/src/cv_pipeline/sentence_session.py` | 시작/append/finish, profile/hash 검증, 입력 QA, CV Result 통합 |
+| `ai/src/cv_pipeline/extract_mediapipe.py` |15fps 영상 처리, PTS/FPS fallback, canonical v2/visibility |
+| `ai/src/cv_pipeline/preprocess.py` | canonical74/465차원 특징, 버전이 지정된 MediaPipe 매핑 |
+| `ai/scripts/run_cv15_campaign.py` | native 데이터 준비·분류/보정·평가 단계 |
+| `ai/scripts/run_cv15_final.py` | 개발 확장·동결·native/복원 Test·독립 latency·summary |
+| `ai/scripts/report_cv15_final.py` | 완료된 evidence로 이 문서와 벤치마크 생성 |
+| `sms-demo/` | 모델별 진입점과 휴대용 패키지 생성 |
+
+## 데이터와 자산
+
+입력은 canonical74 xy/mask에서 만든 float32 `[T,465]`다. `common2d74-v1`의 spatial 정의를 유지하고15fps 선택/차분 재계산은 `normalized-spatial-cache-time15-recompute-delta-v1`로 구분한다. 프레임을 그냥 절반만 자르거나 점 순서·차원을 바꾸지 않는다. Prefix time mask와 관절 관측 mask는 별개다.
+
+원본 corpus: `ai/artifacts/sentence-benchmark-v1/data/`.15fps 캐시/라벨/실험 이력은 `cv15-final-v1`, 최종 결과와 native 비교는 `cv15-final-v2`에 있다. 최종 데이터 경로는 원본15fps 캐시를 참조하므로 전달/백업할 때 두 실험의 의존성을 함께 보존한다. 원본 키포인트는 `/home/modeep/aaa/sms-data/raw/sentence/keypoints-archives/`에 보관되어 있다.
+
+가중치: BiLSTM=`sentence-bilstm-gpu-benchmark-v1`, TCN=`sentence-tcn-gpu-benchmark-v1`, ST-GCN42=`sentence-stgcn-gpu-seed42-v1`의 `runs/<model>/seed-42/best.pt`. 최종 profile은 `{experiment_label}/profiles/`와 `ai/config/inference_profiles/`에 있다. 파일과 hash가 맞는 조합만 사용한다.
+
+가중치·NPZ·raw 예측은 Git 제외이며 별도 전달이 필요하다. 노트북 패키지에는3개 가중치·profile·runtime·개발 예제와 hash 목록을 포함한다. 예제 정답은 추론 입력에 전달하지 않는다.
+
+## 후속 개발자가 지켜야 할 범위
+
+- {question_assessment}
+- Test 수행자는2명이고 정답 문장 대부분이 Train과 겹친다. 새로운 사람·새 문장 구성·자연스러운 다중 gloss 질문 검증이 필요하다.
+- OpenPose confidence는 MediaPipe에서 검증하지 않았다. 카메라/영상에서는 보정 confidence가 null이며 원점수/질문 예측은 실험용이다.
+- 입력 거부/표정 관측 실패/저신뢰 상태를 정상 빈 문장이나 평서문으로 바꾸지 않는다. CTC emission span은 물리적인 단어 경계가 아니다.
+- 문장 종료 후 전체 입력으로 확정한다. 고립 단어1초 윈도우 누적이나 LLM의 누락 gloss 추측을 기본 경로로 넣지 않는다.
+- 종료→음성 재생3초는 전체 경로를 아직 측정하지 않았다. 위 모델 latency만으로 서비스 보장을 하지 않는다.
+- 데이터/모델/decoder/시간 정책/보정 파일을 바꾸면 새 버전으로 평가한다. Test를 보정·threshold 학습에 사용하지 않는다.
+
+이전 설계/CPU·GPU 보고서/개발 검사는 [cv_ai_ignore](cv_ai_ignore/README.md), 더 오래된 backend·실험 이력은 `ai_cv_ignore/`에 있다. 현재 runtime에서 사용하지 않는 문서를 root에 새로 복제하지 않는다. Notion의 과거 역할별 귀속은 접근 불가로 확인하지 못했으며 인수인계 내용은 실제 코드·산출물 기준이다.
+'''
+    (ROOT/'ai_cv.md').write_text(handover)
+    print('Rendered benchmark and handover from',experiment)
+
+
+if __name__=='__main__':main()

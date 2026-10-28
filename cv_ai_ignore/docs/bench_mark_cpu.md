@@ -1,18 +1,18 @@
 # 문장 수어 모델 최종 벤치마크와 개발 기본 모델
 
-이 문서는 기존 CPU 비교 스냅샷이다. 2026-10-28의 동일 GPU 추가 측정과 웹 환경 적용 판단은 [bench_mark_final.md](bench_mark_final.md)를 확인한다.
+이 문서는 기존 CPU 비교 스냅샷이다. 2026-10-28의 동일 GPU 추가 측정과 웹 환경 적용 판단은 [bench_mark_final.md](../../bench_mark_final.md)를 확인한다.
 
 갱신 시각: **2026-10-27T17:30:00+09:00**. 세 모델의 3-seed 학습·검증·export·속도/크기 측정·test·export 품질 대조를 모두 확인했다. **개발 기본 모델은 TCN seed 42**다. 세 모델 모두 원천 입력 QA 실패 1개를 포함한 `completed_with_input_failure` 상태다.
 
 ## 근거와 선택 규칙
 
-실측값의 기계 판독 원본은 [최종 근거 스냅샷](ai/config/benchmark-evidence-final.json)에 있다. 각 원본 summary 경로와 SHA-256, seed별 지표·공통 계약 hash를 함께 보존했다. 모델 가중치·데이터·전체 예측과 raw latency는 `ai/artifacts/`에 있으며 Git 제외 대상이다.
+실측값의 기계 판독 원본은 [최종 근거 스냅샷](../../ai/config/benchmark-evidence-final.json)에 있다. 각 원본 summary 경로와 SHA-256, seed별 지표·공통 계약 hash를 함께 보존했다. 모델 가중치·데이터·전체 예측과 raw latency는 `ai/artifacts/`에 있으며 Git 제외 대상이다.
 
-설계와 과거 기록: [BiLSTM](ai_cv_ignore/BiLSTM!!!.md), [TCN](ai_cv_ignore/TCN!!!.md), [ST-GCN](ai_cv_ignore/ST-GCN!!!.md), [ST-GCN v2 최종 보고서](ai_cv_ignore/ai/reports/ST-GCN_training_benchmark_v2.md). v1 실패와 복구는 삭제하지 않고 별도 이력으로 남겼다.
+설계와 과거 기록: [BiLSTM](../../ai_cv_ignore/BiLSTM!!!.md), [TCN](../../ai_cv_ignore/TCN!!!.md), [ST-GCN](../../ai_cv_ignore/ST-GCN!!!.md), [ST-GCN v2 최종 보고서](../../ai_cv_ignore/ai/reports/ST-GCN_training_benchmark_v2.md). v1 실패와 복구는 삭제하지 않고 별도 이력으로 남겼다.
 
 사용자 지정 [노션 페이지](https://app.notion.com/p/39b7bd56bab180f1bbd5f48a55e8cee7?source=copy_link)는 이전 조사에서 접근 불가였으므로 노션의 별도 팀 결정이나 개인별 담당 귀속까지 확인한 문서는 아니다.
 
-선택은 **validation multi-gloss WER 평균의 최솟값 + 0.01(절대 WER)** 이내인 후보에서 seed42 CPU recognition p95 → 배포 bytes → val WER 순으로 정한다. 이 규칙은 ST-GCN 최종 결과가 생기기 전에 [점검 설정](ai_cv_ignore/monitoring/watch-config.json)에 저장했다. 기존 두 모델 test를 이미 본 이력이 있어 세 모델 최초 실험 전체의 사전등록으로 소급하지 않는다. Test 점수로 모델·seed를 재튜닝하지 않았고 기본 seed42를 유지했다.
+선택은 **validation multi-gloss WER 평균의 최솟값 + 0.01(절대 WER)** 이내인 후보에서 seed42 CPU recognition p95 → 배포 bytes → val WER 순으로 정한다. 이 규칙은 ST-GCN 최종 결과가 생기기 전에 [점검 설정](../../ai_cv_ignore/monitoring/watch-config.json)에 저장했다. 기존 두 모델 test를 이미 본 이력이 있어 세 모델 최초 실험 전체의 사전등록으로 소급하지 않는다. Test 점수로 모델·seed를 재튜닝하지 않았고 기본 seed42를 유지했다.
 
 품질 근접 후보: BiLSTM, TCN. 위 선택은 후속 개발의 운영상 기본값이며 모든 품질 항목에서의 우월성이나 서비스 배포 인증을 뜻하지 않는다. Macro F1·seed 변동·희소 gloss recall도 함께 검토한다.
 
@@ -88,7 +88,7 @@ CPU eager FP32, batch1, 동시 요청1, intra-op4/inter-op1, 동일 validation �
 
 기본 checkpoint: `ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/best.pt`.
 기본 배포 파일: `ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/model-scripted.pt`.
-Checkpoint SHA-256: `3ab88074657215bc2eecc53a22fdeccb88154db96589be4b921d1da9dcaf0863`. 실행법은 [노트북 데모 안내](sms-demo/README.md)를 따른다. 세 모델 정식 seed42를 시험할 수 있으며 test 점수를 보고 특정 seed만 골라 대표값으로 쓰지 않는다.
+Checkpoint SHA-256: `3ab88074657215bc2eecc53a22fdeccb88154db96589be4b921d1da9dcaf0863`. 실행법은 [노트북 데모 안내](../../sms-demo/README.md)를 따른다. 세 모델 정식 seed42를 시험할 수 있으며 test 점수를 보고 특정 seed만 골라 대표값으로 쓰지 않는다.
 
 ST-GCN v1의 train20 진단은 400epoch 최저 WER=2/38=0.0526316으로 gate≤0.05를 실패했다. v2는 같은 표본·feature·reference·greedy에서 진단만 dropout/weight decay를 제거해 추가1epoch WER0을 확인했다. 정식3seed는 원래 정규화 조건에서 모두 scratch다. 진단 성공을 test 성능으로 바꿔 적지 않았다.
 

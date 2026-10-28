@@ -17,6 +17,12 @@ RIGHT_HAND = tuple(range(21))
 EYEBROWS = (70, 63, 105, 66, 296, 334, 293, 300)
 LIPS = (61, 146, 91, 181, 17, 405, 321, 375, 291, 308, 324, 78)
 MEDIAPIPE_BODY = (11, 12, 13, 14, 15, 16, 23, 24, 0, 2, 5)
+MEDIAPIPE_MAPPING_VERSION = 'mediapipe-canonical74-v2'
+# Match OpenPose left-brow outer->inner, right-brow inner->outer and
+# outer-lip upper-left->upper-right->lower-left ordering. Legacy selection
+# above remains available for reproducibility of older demo clients.
+SEMANTIC_EYEBROWS = (300, 293, 334, 296, 66, 105, 63, 70)
+SEMANTIC_LIPS = (61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91)
 
 
 @dataclass(frozen=True)
@@ -33,6 +39,7 @@ def assemble_74(
     right_hand: np.ndarray | None,
     face: np.ndarray | None,
     pose: np.ndarray | None,
+    *, mapping_version: str = 'legacy-v1', pose_visibility: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Map one MediaPipe-style frame to canonical semantic order."""
     output = np.zeros((N_LANDMARKS, 2), dtype=np.float32)
@@ -51,8 +58,17 @@ def assemble_74(
 
     copy_group(left_hand, LEFT_HAND, 0)
     copy_group(right_hand, RIGHT_HAND, 21)
-    copy_group(face, EYEBROWS + LIPS, 42)
+    if mapping_version not in ('legacy-v1', MEDIAPIPE_MAPPING_VERSION):
+        raise ValueError('Unknown MediaPipe mapping version')
+    facial = SEMANTIC_EYEBROWS + SEMANTIC_LIPS if mapping_version == MEDIAPIPE_MAPPING_VERSION else EYEBROWS + LIPS
+    copy_group(face, facial, 42)
     copy_group(pose, MEDIAPIPE_BODY, 62)
+    if pose_visibility is not None:
+        visibility = np.asarray(pose_visibility)
+        for index, source in enumerate(MEDIAPIPE_BODY,62):
+            if source >= len(visibility) or not np.isfinite(visibility[source]) or visibility[source] < .5:
+                valid[index] = 0
+                output[index] = 0
     if valid[62] and valid[63]:
         output[73] = (output[62] + output[63]) / 2.0
         valid[73] = 1.0

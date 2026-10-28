@@ -1,63 +1,69 @@
-# CV 인수인계 — ST-GCN 정식 결과 반영
+# CV 개발 인수인계 — 15fps 최종 통합
 
-최신 마감 범위는 OpenPose15fps·별도 학습형 질문 판별기 우선이다. 사용자 확인에 따라 의문형 표시=문장 전체 질문, 무표시=비질문으로 확정했고 [질문 라벨 계약](ai/config/question-label-contract-20261028.json)과 문장별 정답 파일을 준비했다.15fps 특징 생성·질문 모델 학습·confidence 보정은 아직 실행하지 않았다. MediaPipe 재추출·수동 표정 규칙은 후속 과제다.
+갱신: **2026-10-28 19:42 KST**. 기본 모델 **BiLSTM seed42**. **15fps 관측→보간된30fps 모델 시간축→문장 CTC+confidence/질문 판별** 경로를 사용한다. 선택 근거·성능·한계는 [최종 벤치마크](bench_mark_final.md), 원본 수치는 [evidence](ai/config/cv15-final-evidence.json)를 따른다.
 
-2026-10-28 추가 검토: 동일 GPU 추론 비교, 15fps 웹/MediaPipe 적용 한계와 재학습·모델 병용 판단은 [bench_mark_final.md](bench_mark_final.md)를 먼저 확인한다. 사용자 제시3초 응답 목표에서는 BiLSTM을 웹 품질 우선 후보로 검증하며, 기존 개발 기본값 TCN과 비교한다. 아래 수치·가중치는 기존 CPU 비교 및 데모의 이력이다.
+## 완료한 작업
 
-갱신 시각: **2026-10-27T17:30:00+09:00**. BiLSTM·TCN·ST-GCN의 정식3seed 학습, validation, export/크기, 독립3process latency, protocol 동결, test, export 품질 대조가 완료됐다. 다음 개발의 기본 모델은 **TCN seed42**다. 수치·선택 규칙·한계는 [bench_mark.md](bench_mark.md), 기계 판독 근거는 [최종 스냅샷](ai/config/benchmark-evidence-final.json)을 확인한다.
+- 기존 OpenPose 정규화 좌표 캐시를 시간 기준15fps로 선택하고 delta를 다시 계산했다. 원천/기존 결과를 덮어쓰지 않았다. 직접15fps와 시간축복원 경로를 세 모델3seed로 비교했다.
+- 기존 GPU 학습 가중치는 유지했다. 개발 데이터에서 시간축복원이 유리함을 확인하고 기본 모델을 선택한 뒤 Test를 평가했다.
+- 사용자 확인 정책으로 문장 질문 라벨10,630개를 준비했다. 표시 없음/빈 속성은 비질문, 의문형 tag는 문장 전체 질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)을 확인한다.
+- 질문 모델은 Train14명으로 학습했다. REAL06은 점수 보정, REAL08은 모델/threshold 선택, REAL17/18은 평가다. 선택 질문 모델은 `logistic-C0.01`다.
+- 모델별 토큰·문장 confidence 보정과 검토 threshold를 추가했다. 토큰 점수는 CTC 발생별이며 blank/반복을 구분한다.
+- `glosses`, `predicted_glosses`, `token_confidences`, `confidence`, `is_question`, 질문 점수/상태, 입력 출처/시간 정책을 반환한다. 질문 관측 실패와 gloss 오류를 구분한다.
+- MediaPipe 영상/웹캠 입력은15fps·시간 보존·pose visibility·canonical v2 매핑에 맞췄다. OpenPose 보정값을 MediaPipe 확률처럼 표시하지 않는다.
+- 세 모델 seed42의 실제 TorchScript를 CUDA에서 유효 val1,181/test1,186개와 대조해 gloss 배열 일치를 확인했다. 휴대용 auxiliary JSON은 학습용 라이브러리 없이 계산한다.
+- 회귀176개, raw latency39,987건 재계산, 전체15fps 특징과 profile hash, 실제 일반/질문 예제6개 및 MediaPipe MP4 한 개의 처리 경로를 확인했다. [최종 검증](ai/config/cv15-final-verification.json)을 참고한다. 물리 웹캠/GUI와 실제 사용자 노트북은 직접 시험하지 않았다.
 
-## 진행 내용과 이력
+## 실행
 
-CV 역할에서는 AI Hub/MediaPipe canonical74 변환, common2d 전처리, signer 분할, 단어 분류, 의미 정정49-label baseline, 자연 문장 CTC, 문장 어휘 조사/50-gloss 데이터 준비, 세 모델의 학습·검증·벤치마크·export·노트북 데모를 구현했다. 신유원 개인의 작업별 담당 귀속은 노션 접근이 해결돼야 대조할 수 있다. 이전 조사에서 [지정 노션](https://app.notion.com/p/39b7bd56bab180f1bbd5f48a55e8cee7?source=copy_link)은 접근 불가였고, 이 문서는 저장소·실제 산출물 근거다.
-
-정정49-label BiLSTM의 val/test macro-F1은0.977411/0.980650이지만 단어 분류 결과다. 318-gloss 조사는 어휘 coverage이며 현재50-gloss 문장 WER가 아니다. 초기529차원·15프레임 계획과 현재465차원 전체 문장 계약도 구분한다. 자세한 기존 인수인계는 [완료 전 문서](ai_cv_ignore/handover/ai_cv-before-stgcn-final.md), 설계는 [BiLSTM](ai_cv_ignore/BiLSTM!!!.md)·[TCN](ai_cv_ignore/TCN!!!.md)·[ST-GCN](ai_cv_ignore/ST-GCN!!!.md)에 보존했다.
-
-ST-GCN v1은 train20 overfit gate 미달로 종료됐다. v2는 동일 표본·feature·reference·greedy에서 진단만 dropout/weight decay를 제거해 추가1epoch WER0으로 원래 gate를 통과했다. 정식3seed는 진단 가중치를 사용하지 않고 원래 dropout0.3/weight_decay1e-4 조건의 scratch 학습이다. v1 실패·복구 기록과 모델을 보존했고 v2 최종 보고서는 [보관 폴더](ai_cv_ignore/ai/reports/ST-GCN_training_benchmark_v2.md)에 있다.
-
-## 입력·출력 계약
-
-```text
-OpenPose JSON 또는 MediaPipe 영상/카메라
-→ canonical74 xy[T,74,2] + landmark_mask[T,74]
-→ float32 features[T,465] (문장 전체 T 유지)
-→ BiLSTM / TCN / ST-GCN + CTC
-→ {"sample_id":"...", "predicted_glosses":["여기","명동","지하철"]}
-```
-
-왼손21+오른손21+얼굴20+몸12다. `canonical74-common2d-v1`/`common2d74-v1`, blank0/gloss1~50이며 `ai/config/sentence-new-friendly50-v1-labels.txt`의 순서를 유지한다. 어깨 중심/크기 정규화·짧은 결측 보간을 사용한다. Prefix time mask와 관절 관측 mask는 별개다. 모델 입력은 반전하지 않고 카메라 미리보기만 반전한다. `SentenceSession`은 start/append/finish로 사용하며 전체 문장이 끝난 뒤 순서·반복을 보존한 gloss 배열을 반환한다. 한국어 자유 문장 생성이나 자동 문장 경계·실시간 확정 출력은 포함하지 않는다.
-
-## 데이터·가중치·재현
-
-공통 F source-backed closed train/val/test=8,262/1,181/1,187문장, multi=7,637/1,091/1,099문장이다. Train은 REAL01~16 중06/08 제외, val06/08, test17/18이다. Seeds42/123/2026, 기본seed42 정책을 유지한다. Best는 multi val WER→전체 val WER→이른epoch로 정한다.
-
-- 공통 manifest/NPZ/receipt: `ai/artifacts/sentence-benchmark-v1/data/`.
-- 결과 루트: `sentence-benchmark-v1`, `sentence-tcn-benchmark-v1`, `sentence-stgcn-benchmark-v2` (모두 `ai/artifacts/` 아래).
-- 기본 checkpoint: `ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/best.pt`.
-- 기본 TorchScript: `ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/model-scripted.pt`.
-- `runs`, `protocol`, `predictions`, `latency`, `exports`, `reports`를 함께 보존한다. 절대 경로·receipt·동결 hash를 깨지 않도록 모델/데이터는 이동하지 않았다.
-- `.pt`·`.onnx`·원천 데이터·artifacts는 Git 제외 대상이다. GitHub clone만으로 모델/데이터가 복구되지 않는다. 서버 자료 또는 준비된 `aaa/sms-demo`를 별도로 전달한다.
-
-## 개발에 필요한 코드와 실행
-
-`ai/src/cv_pipeline/`에 canonical mapping·전처리·문장manifest/features·세 모델/CTC·runtime/session·train/evaluate/export·freeze/benchmark/report를 유지한다. `ai/scripts/run_sentence_*_campaign.py`는 단계별 완료 기록과 epoch 재개를 지원한다. 현재 학습/평가와 재현에 읽히는 graph/vocabulary/preservation 계약은 남겼다. 감사 기록만을 위해 만든 과거 스냅샷·보고서·테스트·백엔드 등은 `ai_cv_ignore/`에 있다.
+노트북 전달 패키지 생성:
 
 ```bash
-# 서버 저장소: 개발 설치와 보관된 회귀 테스트
-python -m pip install -e 'ai[dev]'
-python -m pytest ai_cv_ignore/ai/tests -q
-# 새 위치에 모델/runtime/sample을 묶어 복사
-python sms-demo/prepare_demo.py --output /path/to/new-sms-demo
-# 준비된 데모 폴더에서 설치 후 정식 모델 실행
-python test_stgcn.py --sample
-python test_tcn.py --camera 0
+python sms-demo/prepare_demo.py --output /새/경로/sms-demo
 ```
 
-[데모 안내](sms-demo/README.md)에 가상환경·카메라 설치·Space 시작/종료·동영상/NPZ·장치 옵션이 있다. 서버의 headless OpenCV와 노트북 GUI OpenCV는 별도 환경을 사용한다. Source `sms-demo/`는 Git에 보존하고 형제 폴더 `aaa/sms-demo/`에는 정식 모델 포함 전달본을 둔다.
+패키지 폴더에서 Python3.10~3.12 가상환경을 만들고 requirements를 설치한다.
 
-## 완료 확인과 후속 작업
+```bash
+python test_bilstm.py --sample
+python test_tcn.py --sample
+python test_stgcn.py --sample
+python test_bilstm.py --sample-question
+```
 
-완료 판정은 최상위 status만으로 하지 않았다. Seeds42/123/2026의 학습·val·size·9개 latency·freeze·test·export 동등성·summary 단계 완료, 동일checkpoint hash·panel·test1,187 reference·QA실패1개 정책을 확인했다. 완료 후 회귀 테스트와 독립 데모 예제를 확인한 기록은 `ai/artifacts/stgcn-handover-watch/`에 있다. 실제 노트북 카메라 일반화 시험을 새로 수행했다는 뜻은 아니다.
+카메라/영상은 `requirements-camera.txt`를 추가 설치하고 `--camera 0` 또는 `--video 파일.mp4`를 사용한다. Space 시작/종료, r 초기화, q/ESC 종료다. 상세 옵션과 null/검토 상태 의미는 [데모 안내](sms-demo/README.md)에 있다.
 
-공통 test QA불량1개는 추론 없이 빈 예측으로 채점하므로 상태는 `completed_with_input_failure`다. 신규 signer/자연 문장·비수어/OOV·희소/critical gloss·MediaPipe와 OpenPose의 paired 비교·의료/응급 domain·문장 종료 후 E2E를 추가 검증한다. Test2명과 과거 평가 이력이 있어 독립 신규 사용자 일반화를 단정하지 않는다. Recognition 지연으로 서비스1초 목표 달성을 주장하지 않는다.
+## 구현 위치
 
-`ai_cv_ignore/`는 Git에 포함하는 보관 폴더다. 과거 문서·백엔드·초기 앱/컨테이너/계약·notebook·회귀 테스트·진단/모니터 도구를 보관했다. 과거 문서의 절대경로는 당시 기록이다. 라이브 학습/재개 코드와 데이터 위치는 유지했다. 10분점검 타이머는 최종커밋 push 성공 후 자동 종료하며, 실패 시 모델을 임의 재학습하거나 기준을 완화하지 않는다.
+| 파일 | 역할 |
+|---|---|
+| `ai/src/cv_pipeline/cv_result.py` |15fps 선택, 모델 시간축 복원, CTC 발생 점수, 얼굴 요약, portable 보정/질문 판별 |
+| `ai/src/cv_pipeline/sentence_session.py` | 시작/append/finish, profile/hash 검증, 입력 QA, CV Result 통합 |
+| `ai/src/cv_pipeline/extract_mediapipe.py` |15fps 영상 처리, PTS/FPS fallback, canonical v2/visibility |
+| `ai/src/cv_pipeline/preprocess.py` | canonical74/465차원 특징, 버전이 지정된 MediaPipe 매핑 |
+| `ai/scripts/run_cv15_campaign.py` | native 데이터 준비·분류/보정·평가 단계 |
+| `ai/scripts/run_cv15_final.py` | 개발 확장·동결·native/복원 Test·독립 latency·summary |
+| `ai/scripts/report_cv15_final.py` | 완료된 evidence로 이 문서와 벤치마크 생성 |
+| `sms-demo/` | 모델별 진입점과 휴대용 패키지 생성 |
+
+## 데이터와 자산
+
+입력은 canonical74 xy/mask에서 만든 float32 `[T,465]`다. `common2d74-v1`의 spatial 정의를 유지하고15fps 선택/차분 재계산은 `normalized-spatial-cache-time15-recompute-delta-v1`로 구분한다. 프레임을 그냥 절반만 자르거나 점 순서·차원을 바꾸지 않는다. Prefix time mask와 관절 관측 mask는 별개다.
+
+원본 corpus: `ai/artifacts/sentence-benchmark-v1/data/`.15fps 캐시/라벨/실험 이력은 `cv15-final-v1`, 최종 결과와 native 비교는 `cv15-final-v2`에 있다. 최종 데이터 경로는 원본15fps 캐시를 참조하므로 전달/백업할 때 두 실험의 의존성을 함께 보존한다. 원본 키포인트는 `/home/modeep/aaa/sms-data/raw/sentence/keypoints-archives/`에 보관되어 있다.
+
+가중치: BiLSTM=`sentence-bilstm-gpu-benchmark-v1`, TCN=`sentence-tcn-gpu-benchmark-v1`, ST-GCN42=`sentence-stgcn-gpu-seed42-v1`의 `runs/<model>/seed-42/best.pt`. 최종 profile은 `ai/artifacts/cv15-final-v2/profiles/`와 `ai/config/inference_profiles/`에 있다. 파일과 hash가 맞는 조합만 사용한다.
+
+가중치·NPZ·raw 예측은 Git 제외이며 별도 전달이 필요하다. 노트북 패키지에는3개 가중치·profile·runtime·개발 예제와 hash 목록을 포함한다. 예제 정답은 추론 입력에 전달하지 않는다.
+
+## 후속 개발자가 지켜야 할 범위
+
+- 질문 인식 성능은 제한적이다. 현재 데이터를 이용한 기능 구현·평가를 완료했지만, 자연 문장 질문을 안정적으로 판별하는 완성된 문법 모델로 주장하지 않는다.
+- Test 수행자는2명이고 정답 문장 대부분이 Train과 겹친다. 새로운 사람·새 문장 구성·자연스러운 다중 gloss 질문 검증이 필요하다.
+- OpenPose confidence는 MediaPipe에서 검증하지 않았다. 카메라/영상에서는 보정 confidence가 null이며 원점수/질문 예측은 실험용이다.
+- 입력 거부/표정 관측 실패/저신뢰 상태를 정상 빈 문장이나 평서문으로 바꾸지 않는다. CTC emission span은 물리적인 단어 경계가 아니다.
+- 문장 종료 후 전체 입력으로 확정한다. 고립 단어1초 윈도우 누적이나 LLM의 누락 gloss 추측을 기본 경로로 넣지 않는다.
+- 종료→음성 재생3초는 전체 경로를 아직 측정하지 않았다. 위 모델 latency만으로 서비스 보장을 하지 않는다.
+- 데이터/모델/decoder/시간 정책/보정 파일을 바꾸면 새 버전으로 평가한다. Test를 보정·threshold 학습에 사용하지 않는다.
+
+이전 설계/CPU·GPU 보고서/개발 검사는 [cv_ai_ignore](cv_ai_ignore/README.md), 더 오래된 backend·실험 이력은 `ai_cv_ignore/`에 있다. 현재 runtime에서 사용하지 않는 문서를 root에 새로 복제하지 않는다. Notion의 과거 역할별 귀속은 접근 불가로 확인하지 못했으며 인수인계 내용은 실제 코드·산출물 기준이다.
