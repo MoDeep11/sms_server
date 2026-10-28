@@ -1,5 +1,7 @@
 # CV 인수인계 — ST-GCN 정식 결과 반영
 
+최신 마감 범위는 OpenPose15fps·별도 학습형 질문 판별기 우선이다. 사용자 확인에 따라 의문형 표시=문장 전체 질문, 무표시=비질문으로 확정했고 [질문 라벨 계약](ai/config/question-label-contract-20261028.json)과 문장별 정답 파일을 준비했다.15fps 특징 생성·질문 모델 학습·confidence 보정은 아직 실행하지 않았다. MediaPipe 재추출·수동 표정 규칙은 후속 과제다.
+
 2026-10-28 추가 검토: 동일 GPU 추론 비교, 15fps 웹/MediaPipe 적용 한계와 재학습·모델 병용 판단은 [bench_mark_final.md](bench_mark_final.md)를 먼저 확인한다. 사용자 제시3초 응답 목표에서는 BiLSTM을 웹 품질 우선 후보로 검증하며, 기존 개발 기본값 TCN과 비교한다. 아래 수치·가중치는 기존 CPU 비교 및 데모의 이력이다.
 
 갱신 시각: **2026-10-27T17:30:00+09:00**. BiLSTM·TCN·ST-GCN의 정식3seed 학습, validation, export/크기, 독립3process latency, protocol 동결, test, export 품질 대조가 완료됐다. 다음 개발의 기본 모델은 **TCN seed42**다. 수치·선택 규칙·한계는 [bench_mark.md](bench_mark.md), 기계 판독 근거는 [최종 스냅샷](ai/config/benchmark-evidence-final.json)을 확인한다.

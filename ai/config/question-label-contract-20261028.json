@@ -1,0 +1,52 @@
+{
+  "version": "sentence-question-user-confirmed-v1",
+  "confirmed_date_kst": "2026-10-28",
+  "authority": "explicit user confirmation in this task",
+  "semantics": {
+    "positive": "any listed question tag means the whole sentence is a question",
+    "negative": "missing or empty nonmanual question tag means non-question",
+    "video_agreement": "confirmed by user; no new video review performed by this script",
+    "scope": "current frozen 10630-sentence corpus; not a global annotation rule for other corpora"
+  },
+  "question_tags": [
+    "1형태소 의문사 없는 의문형",
+    "1형태소 의문사 있는 의문형"
+  ],
+  "manifest_sha256": "7cac502e71ac176d71c5089128f63d80b7d011fd0006a03b324001c9a6be7852",
+  "labels_path": "ai/artifacts/openpose15fps-question-v1/labels.jsonl",
+  "labels_sha256": "817eb27b3529c248563275920582c36548f418a3411ff7f172fb2ecfba2bb09d",
+  "script_sha256": "90b47020c50f62cbecbcb78278e160ab42383d6aaf348678991c5f9a4402ab99",
+  "split_counts": {
+    "train": {
+      "total": 8262,
+      "negative": 8046,
+      "positive": 216,
+      "single_gloss_positive": 214,
+      "multi_gloss_positive": 2
+    },
+    "val": {
+      "total": 1181,
+      "negative": 1149,
+      "positive": 32,
+      "single_gloss_positive": 32
+    },
+    "test": {
+      "total": 1187,
+      "negative": 1156,
+      "positive": 31,
+      "single_gloss_positive": 31
+    }
+  },
+  "tag_counts": {
+    "1형태소 의문사 없는 의문형": 262,
+    "1형태소 의문사 있는 의문형": 17
+  },
+  "metadata_not_model_inputs": [
+    "sample_id",
+    "sentence_id",
+    "signer_id",
+    "question_tags"
+  ],
+  "evaluation_policy": "fit on train; development/calibration/selection on separate development data; test is evaluation only",
+  "training_status": "labels_prepared_only; no classifier or 15fps feature generation has run"
+}
