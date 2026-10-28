@@ -83,7 +83,7 @@ protobuf optional 필드는 **미설정과 false/0을 구분**해야 한다. Jav
 
 현재 네트워크 JPEG의 출처는 서버가 `mediapipe`로 고정한다. 클라이언트가 OpenPose 출처를 지정할 필드는 없다. 사용자 요청으로 기존 OpenPose 보정기의 문장/토큰 confidence와 유효한 question_confidence를 반환한다. 검증 여부는 `TRANSFERRED_OPENPOSE15_UNVALIDATED`, 질문은 `EXPERIMENTAL_DOMAIN_TRANSFER`로 표시한다. raw_score를 confidence에 복사하지 않고 실제 보정기로 계산한다.
 
-**MediaPipe confidence 검증은 사용자(CV 담당)의 단순 후속 고려사항**이며, 현재 결과 반환·API 연동의 필수 선행조건으로 두지 않는다. 정상 QA와 기존 confidence 기준을 통과하면 **CV_RESULT**로 glosses/confidence/is_question을 반환한다. 미검증 상태만으로 FALLBACK을 강제하지 않는다. 입력 품질·빈 gloss·기존 저신뢰 FALLBACK에서는 diagnostic_result와 계산 가능한 observed_confidence를 제공한다. 자세한 내용은 [구현 고려사항](../implementation_problem.md)에 있다.
+**MediaPipe confidence 검증은 사용자(CV 담당)의 단순 후속 고려사항**이며, 현재 결과 반환·API 연동의 필수 선행조건으로 두지 않는다. 정상 QA와 기존 confidence 기준을 통과하면 **CV_RESULT**로 glosses/confidence/is_question을 반환한다. 미검증 상태만으로 FALLBACK을 강제하지 않는다. 입력 품질·빈 gloss·기존 저신뢰 FALLBACK에서는 diagnostic_result와 계산 가능한 observed_confidence를 제공한다. 자세한 내용은 [CV 인수인계의 담당·한계](../cv_ai.md)에 있다.
 
 기존 TCN OpenPose threshold 0.99와 첨부 spec의 0.60은 서로 다른 정책이다. 현재 서비스는 JPEG만 받으므로 OpenPose의 높은 수락 정확도를 서비스에 그대로 적용할 수 없다. QA 실패/빈 gloss는 별도 품질 사유로 구분한다. 영상 미검출을 비질문 정답으로 만들지 않는다.
 
@@ -121,6 +121,6 @@ PYTHONPATH=ai/src .venv/bin/python ai/scripts/smoke_cv_service.py \
   --video /path/to/sentence.mp4 --output /tmp/cv-smoke.json
 ```
 
-개발 회귀 검사는 `PYTHONPATH=ai/src .venv/bin/python -m pytest -q cv_ai_ignore/tests ai_cv_ignore/ai/tests`다. loopback port를 사용할 수 있는 환경에서 실행한다. 가중치가 없는 clone에서는 실제 TCN 보존 검사1개가 skip될 수 있다.
+로컬 보관 자료가 있는 환경의 개발 회귀 검사는 `PYTHONPATH=ai/src .venv/bin/python -m pytest -q cv_ai_ignore/tests cv_ai_ignore/ai/tests`다. loopback port를 사용할 수 있는 환경에서 실행한다. `cv_ai_ignore/`는 Git 제외이므로 새 clone에는 회귀 검사 소스가 없다. 원본 보관 자료가 필요하다. 가중치가 없으면 실제 TCN 보존 검사는 skip될 수 있다.
 
 [구현/평가 기록](../ai/config/cv-service-verification.json)에 근거를 남긴다. 현재 기록은 한 MP4의 실행 검사이며 새로운 인식 정확도 벤치마크나 다중 사용자 부하 보장이 아니다. STOMP converter·Java/TypeScript binding·DB ACK·LLM/TTS·외부 전체 API 왕복은 backend/frontend 담당자의 연동 확인이 남아 있다.

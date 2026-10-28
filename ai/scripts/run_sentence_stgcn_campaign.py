@@ -47,7 +47,7 @@ def set_status(status, step, **details):
         f"- 확인 시각: **{updated}**", f"- 현재 상태: **`{status}`**, 단계: **`{step}`**",
         "- 최종 완료 보고서가 아니다. 아래 상태와 단계는 실행기가 갱신하며 완료 후 실측 표로 대체한다.",
         "- 보존 커밋: `8893eee`. 구조 정리 후 기존 모델 56개와 v1 실패 기록을 보존했다.",
-        "- 2026-10-25 인수인계의 폴더 이동을 반영했다. 원래 문서·테스트·보존 기록은 ai_cv_ignore에 있고 모델/데이터는 ai/artifacts에 유지한다.", ""]
+        "- 2026-10-25 인수인계의 폴더 이동을 반영했다. 원래 문서·테스트·보존 기록은 cv_ai_ignore(로컬 보관·Git 제외)에 있고 모델/데이터는 ai/artifacts에 유지한다.", ""]
     if gate:
         lines += [f"- 원래 train20 진단 gate: **WER {gate['metrics']['wer']:.6f}**, recovery {gate['recovery_epoch']}epoch, source 400epoch.",
             "- 같은 표본·feature·reference·greedy·WER≤0.05 기준을 유지하고 진단에서만 dropout/weight decay를 제거했다. 진단 가중치는 정식 모델의 초기값으로 사용하지 않는다."]

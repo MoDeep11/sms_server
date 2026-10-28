@@ -1,6 +1,30 @@
 # 최종 CV 벤치마크 — 15fps·confidence·질문 판별
 
-완료: **2026-10-28 19:42 KST**. 기준 실험: `ai/artifacts/cv15-final-v2`. 이전 약30fps 실험은 보존했다. 기계 판독 근거는 [최종 evidence](ai/config/cv15-final-evidence.json), 과거 기록은 [보관 폴더](cv_ai_ignore/README.md)에 있다.
+모델 비교 완료: **2026-10-28 19:42 KST**. 진행 현황 갱신: **2026-10-28**. 기준 실험: `ai/artifacts/cv15-final-v2`. 기계 판독 근거는 [최종 evidence](ai/config/cv15-final-evidence.json), 현재 구현은 [CV 인수인계](cv_ai.md), 실행 검사는 [서비스 검증 기록](ai/config/cv-service-verification.json)을 따른다. 과거 자료는 로컬 `cv_ai_ignore/`에 통합 보관하며 Git에서 제외한다.
+
+## 0. 현재 진행사항과 평가 범위
+
+| 항목 | 현재 상태 | 근거와 범위 |
+|---|---|---|
+| 세 모델 학습 | BiLSTM·TCN·ST-GCN 각3seed 완료 | 기존 GPU checkpoint9개 사용. API 연결을 위해 gloss 모델 전체를 다시 학습하지 않음 |
+| 공통 인식 품질 비교 | 약30fps·직접15fps·15→30 복원 비교 완료 | 동일 corpus/split의 OpenPose 키포인트 평가. 직접15fps와 보간 경로의 점수를 구분 |
+| GPU 속도·모델 크기 | 비교 완료 | TITAN Xp 단일 요청, 독립27process/raw39,987건. 서비스 전체 지연과 구분 |
+| 배포 모델 | TCN seed42 사용 | 사용자 선택. 배포 seed42와3seed 평균의 정확도 순위 차이를 아래에 명시 |
+| confidence·질문 모델 | OpenPose 보정·개발·Test 평가 완료 | MediaPipe에도 추정 confidence 반환. 질문 Test F1=45.45% |
+| CV 내부 서비스 | JPEG→MediaPipe→TCN→Protobuf 구현·실행 확인 | 회귀 204개, 한 MP4의 일반/질문 비활성 경로와 prefix preview 확인 |
+| MediaPipe 정량 평가 | 전체 정확도·확률 보정 평가 미실시 | 사용자(CV 담당)의 단순 후속 고려사항. 현재 confidence 반환·연동을 차단하지 않음 |
+| 외부 전체 통역 연동 | CV 외부 담당 범위 | STOMP 공통 봉투·DB ACK·LLM/TTS·첫 음성 재생까지의 검증은 이번 CV 결과에 포함하지 않음 |
+
+서비스 실행 예제는 92개 관측 프레임을 183개 모델 프레임으로 처리해 `여기/명동/지하철`, confidence 약 0.99313, `is_question=false`를 반환했다. 이 숫자는 **한 영상에서의 출력 예제**이며 MediaPipe 정답 확률 검증·새 인식 정확도·p95 벤치마크가 아니다. 기존 품질/속도 표의 수치는 변경하지 않았다.
+
+### 현재 해석의 한계
+
+- **데이터 일반화:** Test 수행자는2명이고 Test1,187개 중1,186개 정답 gloss 배열이 Train에도 있다. 수행자 분리 결과이며 새로운 문장 조합·자연 대화·실제 사용자 일반화를 보장하지 않는다. 원본 MP4 전량 내용/hash 중복 감사도 별도다.
+- **시간축·실시간성:** 15fps의 누락 시각 정보를 보간으로 새로 얻은 것은 아니다. 현재 TCN은 noncausal 전체 문장 CTC이며 FLUSH 뒤 확정한다. prefix preview는 변경 가능하고 causal 인식 성능을 평가한 결과가 아니다.
+- **confidence:** OpenPose에서 보정한 점수를 MediaPipe에 전이해 반환한다. `TRANSFERRED_OPENPOSE15_UNVALIDATED`는 정보이고 이 상태만으로 결과를 막지 않는다. 정량 검증은 사용자(CV 담당)의 단순 고려사항이며 기존 QA·저신뢰 threshold는 유지한다.
+- **질문:** Test 질문31개 중15개를 찾고16개를 놓쳤으며 비질문20개를 질문으로 오인했다. 전체 질문279개 중277개가 단일 gloss라 자연스러운 다중 gloss 의문문 판별 근거가 부족하다.
+- **배포 성능:** GPU 표에는 JPEG·MediaPipe·큐 대기·네트워크·LLM/TTS가 모두 포함되지 않는다. 실제 웹캠/사용자 노트북·새 서비스의 GPU 부하·다중 사용자 p95·전체3초 목표는 별도 실측 대상이다.
+- **입력 강건성:** QA는 완전한 no_sign/OOV 거절기가 아니다. 가림·조명·긴 촬영 공백·새 문장·개인 표정 calibration의 성능을 완료된 것으로 보고하지 않는다.
 
 ## 1. 최종 선택과 완료 범위
 
@@ -44,7 +68,7 @@
 | ST-GCN | 15fps / 직접15fps | 50.6574 ± 3.9325 | 45.8583 ± 2.4290 | 11.2830 ± 1.8934 |
 | ST-GCN | 15fps / 보간 복원30fps | 86.2848 ± 4.1959 | 10.5346 ± 2.4939 | 66.6060 ± 8.5237 |
 
-직접15fps는 기존 가중치의 입력 시간축을 바꾼 결과다. 최종 선택 경로의 높은 점수를 직접15fps 모델의 결과로 바꿔 말하지 않는다. 약30fps 원본 실험은 [이전 GPU 비교](cv_ai_ignore/docs/pre-cv15/bench_mark_final.md)에 있다.
+직접15fps는 기존 가중치의 입력 시간축을 바꾼 결과다. 최종 선택 경로의 높은 점수를 직접15fps 모델의 결과로 바꿔 말하지 않는다. 약30fps 원본 실험은 로컬 보관 `cv_ai_ignore/docs/pre-cv15/bench_mark_final.md`에 있다.
 
 ## 4. GPU 지연과 Model Size
 
@@ -94,7 +118,7 @@ TCN seed42의 문장 Brier는 0.02018→0.01968, ECE10은 0.01959→0.01148이�
 
 기존 REAL08 기준 threshold는 0.99다. OpenPose Test 전체 1,187건 중 909건이 수락되고 그중 904건이 완전 일치했다. 즉 수락 정확도 99.45%이며 5건은 threshold를 통과해도 틀렸다. 나머지 278건은 threshold 미달 또는 QA 실패다. 현재 runtime은 저신뢰를 `needs_review`로 표시하고 gloss를 함께 반환한다. 이 상태를 실제 통역 확정/음성 출력에서 어떻게 처리할지는 호출하는 서비스가 적용해야 한다. 이번 변경이 이를 자동 차단하는 backend 정책을 추가한 것은 아니다.
 
-`question_confidence`는 별도 질문 양성 확률이다. 현재 질문 threshold는 0.197430이므로 0.22여도 `is_question=true`가 될 수 있다. 이는 질문 F1 기준 개발 선택이며 고신뢰 질문 판정을 뜻하지 않는다. MediaPipe 카메라/영상에도 기존 OpenPose 보정기의 문장·토큰 confidence와 유효한 질문 점수를 반환한다. 검증 상태는 `transferred_openpose15_unvalidated`이며 이 미검증 여부만으로 응답을 차단하지 않는다. 담당은 사용자(CV)이고 단순 후속 고려사항으로 [implementation_problem.md](implementation_problem.md)에 기록했다.
+`question_confidence`는 별도 질문 양성 확률이다. 현재 질문 threshold는 0.197430이므로 0.22여도 `is_question=true`가 될 수 있다. 이는 질문 F1 기준 개발 선택이며 고신뢰 질문 판정을 뜻하지 않는다. MediaPipe 카메라/영상에도 기존 OpenPose 보정기의 문장·토큰 confidence와 유효한 질문 점수를 반환한다. 검증 상태는 `transferred_openpose15_unvalidated`이며 이 미검증 여부만으로 응답을 차단하지 않는다. 담당은 사용자(CV)이고 단순 후속 고려사항으로 로컬 보관 `cv_ai_ignore/implementation_problem.md`에 기록했다.
 
 ## 6. 학습형 is_question 결과
 
@@ -126,6 +150,6 @@ MediaPipe 경로는15fps 목표, PTS 우선/불가 시 FPS 추정, 실제 도착
 - 유지 코드: `ai/src/cv_pipeline/cv_result.py`, `sentence_session.py`, `extract_mediapipe.py`, `preprocess.py`.
 - 실험: `ai/scripts/run_cv15_campaign.py`, `run_cv15_final.py`. 학습 의존성은 `ai[experiments]`의 scikit-learn1.7.2이며 노트북 runtime에는 필요하지 않다.
 - 원시 특징·예측·각 요청 latency·profile·동결 protocol·export 대조는 `ai/artifacts/cv15-final-v2`에 있고 Git 제외다. 최종 요약과 seed42 profile은 `ai/config/`에 보존한다.
-- 원본 약30fps NPZ와9개 checkpoint·기존 summary의 hash를 검증해 보존했다. 과거 문서·개발 검사는 [cv_ai_ignore](cv_ai_ignore/README.md)에 있다.
+- 원본 약30fps NPZ와9개 checkpoint·기존 summary의 hash를 검증해 보존했다. 과거 문서·개발 검사는 로컬 `cv_ai_ignore/`에 있으며 Git 추적에서 제외했다.
 - 같은 출력 경로를 덮어쓰지 않는다. 반복 실험은 새 native 결과를 만든 뒤 `run_cv15_final.py --source-openpose15 /새/native --output /새/final`로 분리한다.
-- 노트북 실행과 결과 읽기는 [sms-demo 안내](sms-demo/README.md)를 따른다. 원본 가중치가 Git에 없으므로 clone만으로 모델이 준비되지는 않는다.
+- 모델별 데모 소스는 로컬 `cv_ai_ignore/sms-demo/`로 이동했다. 이 보관 폴더와 원본 가중치는 Git 제외이므로 별도 전달이 필요하다. 현재 서비스 실행은 [연결 안내](contracts/README.md)를 따른다.

@@ -5,7 +5,7 @@
 ## 완료한 작업
 
 - 기존 OpenPose 정규화 좌표 캐시를 시간 기준15fps로 선택하고 delta를 다시 계산했다. 원천/기존 결과를 덮어쓰지 않았다. 직접15fps와 시간축복원 경로를 세 모델3seed로 비교했다.
-- 기존 GPU 학습 가중치는 유지했다. 개발 데이터의 원래 선택은 BiLSTM였고 Test 평가 후 사용자 요청으로 배포 기본값을 TCN seed42로 변경했다. [배포 설정](ai/config/cv-deployment.json)과 실험 동결 기록을 구분한다.
+- 기존 GPU 학습 가중치는 유지했다. 개발 데이터의 원래 선택은 BiLSTM이었고 Test 평가 후 사용자 요청으로 배포 기본값을 TCN seed42로 변경했다. [배포 설정](ai/config/cv-deployment.json)과 실험 동결 기록을 구분한다.
 - 사용자 확인 정책으로 문장 질문 라벨10,630개를 준비했다. 표시 없음/빈 속성은 비질문, 의문형 tag는 문장 전체 질문이다. [라벨 계약](ai/config/question-label-contract-20261028.json)을 확인한다.
 - 질문 모델은 Train14명으로 학습했다. REAL06은 점수 보정, REAL08은 모델/threshold 선택, REAL17/18은 평가다. 선택 질문 모델은 `logistic-C0.01`다.
 - 모델별 토큰·문장 confidence 보정과 검토 threshold를 추가했다. 토큰 점수는 CTC 발생별이며 blank/반복을 구분한다.
@@ -16,22 +16,22 @@
 
 ## 실행
 
-노트북 전달 패키지 생성:
+현재 공유 실행 경로는 CV 내부 서비스다. 설치·backend 연결 계약은 [서비스 안내](contracts/README.md)를 따른다. 모델 가중치는 별도 전달 자산이다.
 
 ```bash
-python sms-demo/prepare_demo.py --output /새/경로/sms-demo
+python -m pip install -e './ai[service]'
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```
 
-패키지 폴더에서 Python3.10~3.12 가상환경을 만들고 requirements를 설치한다.
+기존 개발 가상환경에서는 `PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.
+
+로컬 보관 자료가 있는 서버에서만 노트북 전달 패키지를 생성할 수 있다.
 
 ```bash
-python test_tcn.py --sample
-python test_bilstm.py --sample
-python test_stgcn.py --sample
-python test_tcn.py --sample-question
+python cv_ai_ignore/sms-demo/prepare_demo.py --output /새/경로/sms-demo
 ```
 
-카메라/영상은 `requirements-camera.txt`를 추가 설치하고 `--camera 0` 또는 `--video 파일.mp4`를 사용한다. Space 시작/종료, r 초기화, q/ESC 종료다. 상세 옵션과 null/검토 상태 의미는 [데모 안내](sms-demo/README.md)에 있다.
+생성한 패키지에서는 `python test_tcn.py --sample`, `--sample-question`으로 시험한다. BiLSTM/ST-GCN은 각 실행 파일을 사용한다. 카메라/영상 옵션과 Space 시작·종료는 로컬 `cv_ai_ignore/sms-demo/README.md`를 따른다. 이 데모 소스·검사·계획 문서는 Git 제외이므로 GitHub clone만으로 제공되지 않는다.
 
 ## 구현 위치
 
@@ -44,7 +44,7 @@ python test_tcn.py --sample-question
 | `ai/scripts/run_cv15_campaign.py` | native 데이터 준비·분류/보정·평가 단계 |
 | `ai/scripts/run_cv15_final.py` | 개발 확장·동결·native/복원 Test·독립 latency·summary |
 | `ai/scripts/report_cv15_final.py` | 완료된 evidence로 이 문서와 벤치마크 생성 |
-| `sms-demo/` | 모델별 진입점과 휴대용 패키지 생성 |
+| `cv_ai_ignore/sms-demo/` (로컬/Git 제외) | 모델별 진입점과 휴대용 패키지 생성 |
 
 ## 데이터와 자산
 
@@ -60,17 +60,17 @@ python test_tcn.py --sample-question
 
 - 질문 인식 성능은 제한적이다. 현재 데이터를 이용한 기능 구현·평가를 완료했지만, 자연 문장 질문을 안정적으로 판별하는 완성된 문법 모델로 주장하지 않는다.
 - Test 수행자는2명이고 정답 문장 대부분이 Train과 겹친다. 새로운 사람·새 문장 구성·자연스러운 다중 gloss 질문 검증이 필요하다.
-- OpenPose confidence의 MediaPipe 환경 정량 검증은 사용자(CV 담당)의 단순 후속 고려사항이다. 현재는 기존 보정기로 confidence를 계산해 반환하며 `transferred_openpose15_unvalidated` 상태를 표시한다. 미검증을 API 연동·응답의 필수 선행조건으로 두지 않는다. [구현 고려사항](implementation_problem.md)을 참고한다.
+- OpenPose confidence의 MediaPipe 환경 정량 검증은 사용자(CV 담당)의 단순 후속 고려사항이다. 현재는 기존 보정기로 confidence를 계산해 반환하며 `transferred_openpose15_unvalidated` 상태를 표시한다. 미검증을 API 연동·응답의 필수 선행조건으로 두지 않는다. 로컬 보관 `cv_ai_ignore/implementation_problem.md`를 참고한다.
 - 입력 거부/표정 관측 실패/저신뢰 상태를 정상 빈 문장이나 평서문으로 바꾸지 않는다. CTC emission span은 물리적인 단어 경계가 아니다.
 - 문장 종료 후 전체 입력으로 확정한다. 고립 단어1초 윈도우 누적이나 LLM의 누락 gloss 추측을 기본 경로로 넣지 않는다.
 - 종료→음성 재생3초는 전체 경로를 아직 측정하지 않았다. 위 모델 latency만으로 서비스 보장을 하지 않는다.
 - 데이터/모델/decoder/시간 정책/보정 파일을 바꾸면 새 버전으로 평가한다. Test를 보정·threshold 학습에 사용하지 않는다.
 
-이전 설계/CPU·GPU 보고서/개발 검사는 [cv_ai_ignore](cv_ai_ignore/README.md), 더 오래된 backend·실험 이력은 `ai_cv_ignore/`에 있다. 현재 runtime에서 사용하지 않는 문서를 root에 새로 복제하지 않는다. Notion의 과거 역할별 귀속은 접근 불가로 확인하지 못했으며 인수인계 내용은 실제 코드·산출물 기준이다.
+이전 설계/CPU·GPU 보고서/개발 검사·backend·실험 이력은 로컬 `cv_ai_ignore/`로 통합했다. 이 폴더는 Git에서 제외되므로 새 clone에 포함되지 않는다. 현재 runtime에서 사용하지 않는 문서를 root에 새로 복제하지 않는다. Notion의 과거 역할별 귀속은 접근 불가로 확인하지 못했으며 인수인계 내용은 실제 코드·산출물 기준이다.
 
 ## CV 내부 API 서비스
 
-JPEG 스트림용 Protobuf/gRPC 서비스는 [구현 계획·현황](api_spec_implementation.md), [연결·실행 안내](contracts/README.md), [검증 기록](ai/config/cv-service-verification.json)을 따른다. `stream_extractor.py`, `stream_session.py`, `inference_worker.py`, `result_adapter.py`, `cv_service.py`와 `contracts/proto/cv/v1/cv_service.proto`가 실행 자산이다. TCN seed42를 공유하며 문장별 추적 상태·중복/순서/FLUSH/취소·선택적 prefix preview를 관리한다.
+JPEG 스트림용 Protobuf/gRPC 서비스는 [연결·실행 안내](contracts/README.md), [검증 기록](ai/config/cv-service-verification.json)을 따른다. 세부 계획은 로컬 `cv_ai_ignore/api_spec_implementation.md`로 이동했다. `stream_extractor.py`, `stream_session.py`, `inference_worker.py`, `result_adapter.py`, `cv_service.py`와 `contracts/proto/cv/v1/cv_service.proto`가 실행 자산이다. TCN seed42를 공유하며 문장별 추적 상태·중복/순서/FLUSH/취소·선택적 prefix preview를 관리한다.
 
 새 촬영 경로는 시각 반올림을 허용하는 `mediapipe-capture15-nearest-grid-v1-restore30` 정책을 사용한다. 기존 benchmark 캐시·가중치·보정 파일과 당시 runtime 스냅샷을 보존했다. 현재 MediaPipe에서도 `glosses`, 기존 보정기로 추정한 `confidence`, 유효한 `is_question`을 반환한다. 미검증 여부만으로 FALLBACK을 강제하지 않으며 QA·빈 gloss·기존 저신뢰 기준은 유지한다. backend 코드·공통 STOMP 봉투·DB ACK·LLM/TTS는 수정하지 않았다. 개인 표정 calibration과 MediaPipe 전용 확률 보정은 별도 구현하지 않았다.
 
@@ -79,3 +79,9 @@ JPEG 스트림용 Protobuf/gRPC 서비스는 [구현 계획·현황](api_spec_im
 학습·GPU/15fps 비교, TCN 기본값 선택, 문장/토큰 confidence 보정, 질문 분류기 학습·개발/Test 평가, MediaPipe 매핑/전처리와 JPEG 스트리밍 서비스, 순서/중복/취소/종료 관리, Protobuf 계약/실행 예제를 구현했다. 입력·출력·회귀 검증 기록은 위 문서에 보존한다. **MediaPipe confidence 정량 검증은 사용자(CV 담당자)가 필요에 따라 수행할 단순 고려사항이며, 현재 confidence 반환이나 API 연동을 차단하는 요구사항이 아니다.**
 
 정상 최종 응답은 `TRANSFERRED_OPENPOSE15_UNVALIDATED` 상태와 수치 confidence를 함께 반환한다. prefix preview도 추정값을 반환하지만 `PARTIAL_NOT_CALIBRATED`/`is_final=false`로 구분한다. 입력 거절·질문 비활성/관측 불가에서는 필요한 optional 값을 미설정한다. 이 정책 변경은 MediaPipe 검증 완료를 뜻하지 않는다.
+
+## 저장소 정리와 로컬 보관
+
+공유 인수인계 문서명은 `cv_ai.md`다. `ai_cv_ignore/`의 자료는 `cv_ai_ignore/`로 통합했고, 같은 경로에 파일이 있으면 수정 시각이 최신인 내용을 우선 유지하는 원칙을 적용했다. 실제 통합 시 중복 상대 경로는 없었다. `sms-demo/`, `api_spec_implementation.md`, `implementation_problem.md`도 이 보관 폴더로 이동했다.
+
+`cv_ai_ignore/`는 로컬에 보존하되 `.gitignore` 등록과 기존 추적 해제로 GitHub에서 제외했다. 실행 코드·공통 CV proto·배포 설정·평가 evidence·이 문서와 `bench_mark_final.md`는 계속 추적한다. 세부 보관 자료가 없어도 공유 서비스 설치/연결과 현재 한계를 파악할 수 있도록 핵심 내용은 이 문서와 서비스 안내에 유지한다. 가중치·특징·원시 실험 산출물도 별도 전달 대상이다.

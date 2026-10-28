@@ -170,5 +170,21 @@
     ],
     "confidence": 0.9914926616360187,
     "existing_openpose_sample_unchanged": true
+  },
+  "repository_layout": {
+    "handover": "cv_ai.md",
+    "local_archive": "cv_ai_ignore/",
+    "archive_in_git": false,
+    "archived_test_sources_in_fresh_clone": false,
+    "note": "Organization update only; execution and probability-validation scope remain as recorded. Archived source hashes refer to local preservation assets.",
+    "verification": {
+      "merged_files": 153,
+      "relative_path_collisions": 0,
+      "source_content_hashes_preserved": true,
+      "new_layout_regression_tests_passed": 204,
+      "new_layout_regression_log_sha256": "5e3f445c3605ca28de9b08d216dda7130cde1d01d5931c61be98260ba24d0468",
+      "relocated_demo_package_and_tcn_sample_verified": true,
+      "shared_document_links_use_tracked_files": true
+    }
   }
 }
