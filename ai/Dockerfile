@@ -3,14 +3,12 @@ FROM python:3.12-slim AS builder
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-RUN pip install --no-cache-dir uv
-
 WORKDIR /workspace/ai
 
 # dependency cache
-COPY ai/pyproject.toml ai/uv.lock ./
+COPY ai/requirements.txt ./
 
-RUN uv sync --frozen
+RUN python -m venv .venv && .venv/bin/pip install --no-cache-dir -r requirements.txt
 
 # application source
 COPY ai/src ./src
@@ -22,7 +20,7 @@ COPY contracts /workspace/contracts
 RUN mkdir -p src/app/generated
 
 # Python protobuf / gRPC 코드 생성
-RUN uv run python -m grpc_tools.protoc \
+RUN .venv/bin/python -m grpc_tools.protoc \
     -I /workspace/contracts/proto \
     --python_out=src/app/generated \
     --pyi_out=src/app/generated \
