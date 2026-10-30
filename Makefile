@@ -4,12 +4,15 @@ proto:
 backend:
 	cd backend && ./gradlew bootRun
 
+install-ai:
+	cd ai && python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt
+
 ai:
-	cd ai && uv run python -m app.main
+	cd ai && .venv/bin/python -m app.main
 
 up:
 	docker compose up -d
 
 test:
 	cd backend && ./gradlew test
-	cd ai && uv run pytest
+	cd ai && .venv/bin/pytest
