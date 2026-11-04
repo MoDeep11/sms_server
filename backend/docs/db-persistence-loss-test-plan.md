@@ -138,7 +138,7 @@ Redis나 비동기 일괄 저장을 도입한다면 별도 전략 C로 측정한
 
 ## 자동화 테스트
 
-`src/test/kotlin/modeep/backend/audio/DbPersistenceLossTests.kt` 하나로 측정한다. 실제 애플리케이션을 띄우고, 실제 WebSocket으로 보내고, Testcontainers가 띄운 PostgreSQL에 저장한다. Docker가 없으면 skip 된다.
+`src/test/kotlin/modeep/backend/reliability/DbPersistenceLossTests.kt` 하나로 측정한다. 실제 애플리케이션을 띄우고, 실제 WebSocket으로 보내고, Testcontainers가 띄운 PostgreSQL에 저장한다. Docker가 없으면 skip 된다.
 
 1. 전달 과정 유실: 전송 도중 연결을 갑자기 끊었을 때 보낸 청크 대비 DB 도착 수, ACK 받았는데 없는 청크(0이어야 함)
 2. 서버 재시작: 동시 10명 전송 중 서버를 내렸다 올린 뒤 ACK한 청크가 남았는지, 이어서 COMMIT까지 완료되는지. DB 없이 메모리에만 보관했다면 잃었을 음성 시간과 비교
@@ -152,6 +152,6 @@ Redis나 비동기 일괄 저장을 도입한다면 별도 전략 C로 측정한
 
 이후 추가한 측정 (결과 해석은 `docs/reliability-qna.md`):
 
-- `audio/StorageComparisonTests`: 저장소만 바꿔(메모리 / Redis 영속성 끔·AOF everysec·AOF always / PostgreSQL) 애플리케이션 kill -9, 저장소 kill -9, Redis 메모리 한도를 주입한다. TC-02·TC-07·TC-08에 해당한다. 애플리케이션은 별도 JVM으로 띄워 SIGKILL 한다.
-- `video/SignChunkSizeTests`: 수어 프레임을 청크당 1·3·5·15장으로 묶어 지연, 비용, 끊김 시 재전송량, 동시 사용자 한계를 잰다.
+- `reliability/StorageComparisonTests`: 저장소만 바꿔(메모리 / Redis 영속성 끔·AOF everysec·AOF always / PostgreSQL) 애플리케이션 kill -9, 저장소 kill -9, Redis 메모리 한도를 주입한다. TC-02·TC-07·TC-08에 해당한다. 애플리케이션은 별도 JVM으로 띄워 SIGKILL 한다.
+- `reliability/SignChunkSizeTests`: 수어 프레임을 청크당 1·3·5·15장으로 묶어 지연, 비용, 끊김 시 재전송량, 동시 사용자 한계를 잰다.
 - Docker 없이 로컬 바이너리로 돌릴 때: `TEST_SERVICES=local`.

@@ -3,17 +3,19 @@ package modeep.backend.translation
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import modeep.backend.audio.SpeechAudioSaveResult
-import modeep.backend.audio.SpeechAudioService
-import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.request.AudioChunk
-import modeep.backend.translation.dto.request.CommitCommand
-import modeep.backend.translation.dto.request.VideoChunk
-import modeep.backend.translation.dto.response.AckData
-import modeep.backend.translation.dto.response.FinalData
-import modeep.backend.translation.dto.response.PartialData
-import modeep.backend.video.SignFrameSaveResult
-import modeep.backend.video.SignFrameService
+import modeep.backend.shared.ChunkSaveResult
+import modeep.backend.shared.TranslationMode
+import modeep.backend.shared.TranslationStatus
+import modeep.backend.sign.SignFrameService
+import modeep.backend.speech.SpeechAudioService
+import modeep.backend.translation.protocol.TranslationCommandDecoder
+import modeep.backend.translation.protocol.TranslationProtocolException
+import modeep.backend.translation.protocol.request.AudioChunk
+import modeep.backend.translation.protocol.request.CommitCommand
+import modeep.backend.translation.protocol.request.VideoChunk
+import modeep.backend.translation.protocol.response.AckData
+import modeep.backend.translation.protocol.response.FinalData
+import modeep.backend.translation.protocol.response.PartialData
 import org.junit.jupiter.api.Test
 import org.springframework.dao.QueryTimeoutException
 import tools.jackson.databind.json.JsonMapper
@@ -25,19 +27,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-
-internal const val REQUEST_ID = "550e8400-e29b-41d4-a716-446655440000"
-internal fun audioJson(sequence: Int = 1) = """
-    {"type":"AUDIO_CHUNK","requestId":"$REQUEST_ID","sequence":$sequence,
-     "timestamp":"2026-09-06T12:05:01.000Z",
-     "input":{"capturedAt":"2026-09-06T12:05:00.000Z","encoding":"PCM_S16LE",
-       "sampleRateHz":16000,"channels":1,"durationMs":1000,"contentBase64":"AAA="}}
-""".trimIndent()
-
-internal fun commitJson(lastSequence: Int = 1) = """
-    {"type":"COMMIT","requestId":"$REQUEST_ID","timestamp":"2026-09-06T12:05:03.200Z",
-     "input":{"lastSequence":$lastSequence,"reason":"USER_FINISHED"}}
-""".trimIndent()
 
 class TranslationServiceTests {
     private val speechAudio = mockk<SpeechAudioService>()
@@ -51,8 +40,8 @@ class TranslationServiceTests {
     @Test
     fun `저장에 성공하면 ACK, 이미 있던 청크면 duplicate ACK를 보낸다`() {
         every { speechAudio.save(any(), any()) } returnsMany listOf(
-            SpeechAudioSaveResult(false, 1),
-            SpeechAudioSaveResult(true, 1)
+            ChunkSaveResult(false, 1),
+            ChunkSaveResult(true, 1)
         )
 
         val first = speech(audioJson(1))
@@ -65,7 +54,7 @@ class TranslationServiceTests {
 
     @Test
     fun `ACK의 lastStoredSequence는 받은 순번이 아니라 빠짐없이 저장된 마지막 순번이다`() {
-        every { speechAudio.save(any(), any()) } returns SpeechAudioSaveResult(false, 1)
+        every { speechAudio.save(any(), any()) } returns ChunkSaveResult(false, 1)
 
         val ack = assertIs<AckData>(speech(audioJson(3)).data)
 
@@ -104,7 +93,7 @@ class TranslationServiceTests {
 
     @Test
     fun `수어 프레임 묶음은 저장에 성공한 뒤 ACK, 실패하면 재시도 가능한 오류를 보낸다`() {
-        every { signFrames.save(any()) } returns SignFrameSaveResult(
+        every { signFrames.save(any()) } returns ChunkSaveResult(
             false,
             1
         ) andThenThrows QueryTimeoutException("db timeout")

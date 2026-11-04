@@ -5,10 +5,10 @@
 
 | 테스트 | 무엇을 주입하나 | 리포트 |
 | --- | --- | --- |
-| `audio/StorageComparisonTests` | 애플리케이션 kill -9, 저장소 kill -9, Redis 메모리 한도. 메모리·Redis·PostgreSQL을 같은 조건으로 비교 | `storage-comparison.md` |
-| `video/SignChunkSizeTests` | 업로드 10 Mbps·왕복 60ms 네트워크, 전송 중 RST, 동시 사용자 증가 | `sign-chunk-size.md` |
-| `audio/NetworkInterruptionTests` | 와이파이 신호 끊김(pause), 연결 끊김(RST) 후 재연결 | `network-interruption.md` |
-| `audio/DbPersistenceLossTests` | 전송 중 연결 끊기, 서버 재시작, 순서 역전·중복 | `db-persistence-loss.md` |
+| `reliability/StorageComparisonTests` | 애플리케이션 kill -9, 저장소 kill -9, Redis 메모리 한도. 메모리·Redis·PostgreSQL을 같은 조건으로 비교 | `storage-comparison.md` |
+| `reliability/SignChunkSizeTests` | 업로드 10 Mbps·왕복 60ms 네트워크, 전송 중 RST, 동시 사용자 증가 | `sign-chunk-size.md` |
+| `reliability/NetworkInterruptionTests` | 와이파이 신호 끊김(pause), 연결 끊김(RST) 후 재연결 | `network-interruption.md` |
+| `reliability/DbPersistenceLossTests` | 전송 중 연결 끊기, 서버 재시작, 순서 역전·중복 | `db-persistence-loss.md` |
 
 > 측정 환경: 2코어 Linux, PostgreSQL 16·Redis 7(로컬 프로세스), 애플리케이션은 별도 JVM. 음성 청크 = 1초 = 32,000 bytes, 수어 = 15fps·640×480 JPEG(평균 49,693 bytes).
 > 같은 테스트를 두 번 돌렸을 때 결론(0% / 100%, 순위)은 같았고, 절댓값은 아래에 범위로 적었다. 범위가 없는 값은 `docs/reliability-reports/`의 최종 실행 값이다(저장소 비교의 첫 실행은 `storage-comparison-run1.md`).
