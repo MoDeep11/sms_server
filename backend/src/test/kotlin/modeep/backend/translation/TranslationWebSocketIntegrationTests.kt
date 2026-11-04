@@ -2,10 +2,13 @@ package modeep.backend.translation
 
 import io.mockk.every
 import io.mockk.mockk
-import modeep.backend.audio.SpeechAudioSaveResult
-import modeep.backend.audio.SpeechAudioService
-import modeep.backend.video.SignFrameSaveResult
-import modeep.backend.video.SignFrameService
+import modeep.backend.sign.SignFrameSaveResult
+import modeep.backend.sign.SignFrameService
+import modeep.backend.speech.SpeechAudioSaveResult
+import modeep.backend.speech.SpeechAudioService
+import modeep.backend.translation.protocol.TranslationCommandDecoder
+import modeep.backend.translation.transport.TranslationStompController
+import modeep.backend.translation.transport.TranslationWebSocketConfig
 import org.apache.catalina.startup.Tomcat
 import org.apache.tomcat.websocket.server.WsSci
 import org.junit.jupiter.api.AfterEach

@@ -1,9 +1,9 @@
 package modeep.backend.translation.docs
 
 import io.swagger.v3.oas.annotations.media.Schema
-import modeep.backend.translation.dto.request.AudioInput
-import modeep.backend.translation.dto.request.CommitInput
-import modeep.backend.translation.dto.request.VideoInput
+import modeep.backend.translation.protocol.request.AudioInput
+import modeep.backend.translation.protocol.request.CommitInput
+import modeep.backend.translation.protocol.request.VideoInput
 import java.time.Instant
 import java.util.*
 
