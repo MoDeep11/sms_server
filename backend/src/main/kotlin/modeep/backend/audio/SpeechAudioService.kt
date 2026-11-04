@@ -4,6 +4,7 @@ import modeep.backend.audio.entity.SpeechAudioChunkEntity
 import modeep.backend.audio.entity.SpeechTranslationEntity
 import modeep.backend.audio.repository.SpeechAudioChunkRepository
 import modeep.backend.audio.repository.SpeechTranslationRepository
+import modeep.backend.translation.TranslationStatus
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,7 +28,7 @@ class SpeechAudioService(
             ?: translations.save(
                 SpeechTranslationEntity(
                     requestId = chunk.requestId,
-                    status = "RECEIVING",
+                    status = TranslationStatus.RECEIVING,
                     expiresAt = LocalDateTime.now().plusHours(retentionHours),
                 ),
             )
@@ -48,7 +49,8 @@ class SpeechAudioService(
 
     /** 1부터 빠짐없이 저장된 마지막 순번. 1이 없으면 0이다. */
     private fun lastContiguousSequence(translation: SpeechTranslationEntity): Int =
-        if (chunks.existsBySpeechTranslationAndSequence(translation, 1)) chunks.findContiguousEnd(translation) ?: 0 else 0
+        if (chunks.existsBySpeechTranslationAndSequence(translation, 1)) chunks.findContiguousEnd(translation)
+            ?: 0 else 0
 
     /**
      * 1..lastSequence 중 저장되지 않은 번호를 최대 20개 돌려준다.
@@ -59,7 +61,7 @@ class SpeechAudioService(
         val translation = translations.findByRequestId(requestId) ?: return (1..minOf(lastSequence, 20)).toList()
         val stored = chunks.findSequences(translation).toHashSet()
         val missing = (1..lastSequence).asSequence().filterNot { it in stored }.take(20).toList()
-        if (missing.isEmpty()) translation.status = "PROCESSING"
+        if (missing.isEmpty()) translation.status = TranslationStatus.PROCESSING
         return missing
     }
 }

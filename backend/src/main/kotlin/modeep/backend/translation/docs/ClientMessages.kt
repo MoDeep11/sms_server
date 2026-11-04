@@ -32,7 +32,7 @@ data class AudioChunkMessage(
     val input: AudioInput,
 )
 
-@Schema(description = "[SEND /app/translations] 1초 분량(약 15프레임)의 수어 영상 청크. SIGN_TO_SPEECH 연결에서만 보낼 수 있다")
+@Schema(description = "[SEND /app/translations] 0.2초 분량(15fps 기준 3프레임)의 수어 영상 청크. SIGN_TO_SPEECH 연결에서만 보낼 수 있다")
 data class VideoChunkMessage(
     @Schema(description = "메시지 종류", allowableValues = ["VIDEO_CHUNK"], example = "VIDEO_CHUNK")
     val type: String,

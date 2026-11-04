@@ -149,3 +149,9 @@ Redis나 비동기 일괄 저장을 도입한다면 별도 전략 C로 측정한
 ```
 
 결과는 `build/reports/db-persistence-loss.md`에 표로 기록된다.
+
+이후 추가한 측정 (결과 해석은 `docs/reliability-qna.md`):
+
+- `audio/StorageComparisonTests`: 저장소만 바꿔(메모리 / Redis 영속성 끔·AOF everysec·AOF always / PostgreSQL) 애플리케이션 kill -9, 저장소 kill -9, Redis 메모리 한도를 주입한다. TC-02·TC-07·TC-08에 해당한다. 애플리케이션은 별도 JVM으로 띄워 SIGKILL 한다.
+- `video/SignChunkSizeTests`: 수어 프레임을 청크당 1·3·5·15장으로 묶어 지연, 비용, 끊김 시 재전송량, 동시 사용자 한계를 잰다.
+- Docker 없이 로컬 바이너리로 돌릴 때: `TEST_SERVICES=local`.

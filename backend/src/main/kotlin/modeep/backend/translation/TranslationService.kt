@@ -12,6 +12,8 @@ import modeep.backend.translation.dto.response.AckData
 import modeep.backend.video.SignFrame
 import modeep.backend.video.SignFrameBatch
 import modeep.backend.video.SignFrameService
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
@@ -32,12 +34,13 @@ class TranslationService(
     private val speechAudio: SpeechAudioService,
     private val signFrames: SignFrameService,
     private val mock: MockTranslationResponder? = null,
+    private val meters: MeterRegistry = SimpleMeterRegistry(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 요청 하나에 대한 응답을 보낼 순서대로 돌려준다. 보낼 응답이 없으면 빈 목록이다. */
     fun receive(json: String, mode: TranslationMode): List<TranslationResponse> = try {
-        val command = decoder.decode(json, mode)
+        val command = meters.timed(Stage.DECODE) { decoder.decode(json, mode) }
 
         log.debug(
             "Accepted translation command: type={}, requestId={}",
@@ -109,7 +112,7 @@ class TranslationService(
     /** [save]가 커밋까지 끝난 경우에만 ACK를 만든다. save는 (duplicate, lastStoredSequence)를 돌려준다. */
     private inline fun store(requestId: UUID, sequence: Int, save: () -> Pair<Boolean, Int>): TranslationResponse {
         val (duplicate, lastStoredSequence) = try {
-            save()
+            meters.timed(Stage.DB_SAVE) { save() }
         } catch (exception: DataAccessException) {
             return storageUnavailable(requestId, exception)
         } catch (exception: TransactionException) {
