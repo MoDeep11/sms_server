@@ -42,7 +42,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     runtimeOnly("org.postgresql:postgresql")
     implementation("org.springframework.modulith:spring-modulith-starter-jpa")
-    implementation("org.projectlombok:lombok")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 
@@ -55,7 +54,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-grpc-client")
     implementation("org.springframework.boot:spring-boot-starter-grpc-server")
 
-    // openai
+    // openapi 문서 (springdoc)
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0")
 
     // test

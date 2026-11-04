@@ -1,7 +1,8 @@
 package modeep.backend.reliability.experiment
 
+import modeep.backend.shared.ChunkSaveResult
+import modeep.backend.shared.missingSequences
 import modeep.backend.speech.SpeechAudioChunk
-import modeep.backend.speech.SpeechAudioSaveResult
 import modeep.backend.speech.SpeechAudioService
 import modeep.backend.speech.repository.SpeechAudioChunkRepository
 import modeep.backend.speech.repository.SpeechTranslationRepository
@@ -26,8 +27,6 @@ private fun contiguousEnd(stored: Set<Int>): Int {
     return last
 }
 
-private fun missing(stored: Set<Int>, lastSequence: Int) = (1..lastSequence).asSequence().filterNot { it in stored }.take(20).toList()
-
 /** 전략 A: 애플리케이션 메모리(ConcurrentHashMap)에만 보관. */
 @Service
 @Primary
@@ -39,14 +38,14 @@ class InMemorySpeechAudioService(
     private val store = ConcurrentHashMap<UUID, ConcurrentHashMap<Int, ByteArray>>()
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun save(chunk: SpeechAudioChunk, audio: ByteArray): SpeechAudioSaveResult {
+    override fun save(chunk: SpeechAudioChunk, audio: ByteArray): ChunkSaveResult {
         val sequences = store.computeIfAbsent(chunk.requestId) { ConcurrentHashMap() }
         val duplicate = sequences.putIfAbsent(chunk.sequence, audio) != null
-        return SpeechAudioSaveResult(duplicate, contiguousEnd(sequences.keys))
+        return ChunkSaveResult(duplicate, contiguousEnd(sequences.keys))
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun commit(requestId: UUID, lastSequence: Int): List<Int> = missing(store[requestId]?.keys.orEmpty(), lastSequence)
+    override fun commit(requestId: UUID, lastSequence: Int): List<Int> = missingSequences(store[requestId]?.keys.orEmpty(), lastSequence)
 }
 
 /** 전략 C: Redis 해시(speech:{requestId} → sequence → 음성). 영속성은 redis-server 옵션으로 바꾼다. */
@@ -65,16 +64,16 @@ class RedisSpeechAudioService(
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun save(chunk: SpeechAudioChunk, audio: ByteArray): SpeechAudioSaveResult {
+    override fun save(chunk: SpeechAudioChunk, audio: ByteArray): ChunkSaveResult {
         val added = redis.connection.use { connection ->
             val key = key(chunk.requestId)
             connection.hashCommands().hSetNX(key, chunk.sequence.toString().toByteArray(), audio).also {
                 connection.keyCommands().expire(key, 24 * 3600)
             }
         }
-        return SpeechAudioSaveResult(added != true, contiguousEnd(storedSequences(chunk.requestId)))
+        return ChunkSaveResult(added != true, contiguousEnd(storedSequences(chunk.requestId)))
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun commit(requestId: UUID, lastSequence: Int): List<Int> = missing(storedSequences(requestId), lastSequence)
+    override fun commit(requestId: UUID, lastSequence: Int): List<Int> = missingSequences(storedSequences(requestId), lastSequence)
 }

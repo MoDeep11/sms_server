@@ -129,7 +129,7 @@ class TranslationStompController(
             ?: throw IllegalStateException("STOMP sessionId가 없습니다.")
 
     private fun translationMode(headers: SimpMessageHeaderAccessor): TranslationMode =
-        headers.sessionAttributes?.get("translation.mode") as? TranslationMode
+        headers.sessionAttributes?.get(TranslationHandshakeInterceptor.ATTR_TRANSLATION_MODE) as? TranslationMode
             ?: throw IllegalStateException("translation.mode 세션 정보가 없습니다.")
 
 }

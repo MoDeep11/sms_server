@@ -1,5 +1,6 @@
 package modeep.backend.translation
 
+import modeep.backend.shared.ChunkSaveResult
 import modeep.backend.shared.TranslationMode
 import modeep.backend.shared.TranslationStatus
 import modeep.backend.sign.SignFrame
@@ -82,7 +83,7 @@ class TranslationService(
     }
 
     private fun storeAudio(chunk: AudioChunk): TranslationResponse = store(chunk.requestId, chunk.sequence) {
-        val saved = speechAudio.save(
+        speechAudio.save(
             SpeechAudioChunk(
                 requestId = chunk.requestId,
                 sequence = chunk.sequence,
@@ -93,12 +94,11 @@ class TranslationService(
             ),
             Base64.getDecoder().decode(chunk.input.contentBase64),
         )
-        saved.duplicate to saved.lastStoredSequence
     }
 
     /** VIDEO_CHUNK 하나(프레임 묶음)를 한 행으로 저장한 뒤 ACK한다. */
     private fun storeVideo(chunk: VideoChunk): TranslationResponse = store(chunk.requestId, chunk.sequence) {
-        val saved = signFrames.save(
+        signFrames.save(
             SignFrameBatch(
                 requestId = chunk.requestId,
                 sequence = chunk.sequence,
@@ -111,11 +111,10 @@ class TranslationService(
                 },
             ),
         )
-        saved.duplicate to saved.lastStoredSequence
     }
 
-    /** [save]가 커밋까지 끝난 경우에만 ACK를 만든다. save는 (duplicate, lastStoredSequence)를 돌려준다. */
-    private inline fun store(requestId: UUID, sequence: Int, save: () -> Pair<Boolean, Int>): TranslationResponse {
+    /** [save]가 커밋까지 끝난 경우에만 ACK를 만든다. */
+    private inline fun store(requestId: UUID, sequence: Int, save: () -> ChunkSaveResult): TranslationResponse {
         val (duplicate, lastStoredSequence) = try {
             meters.timed(Stage.DB_SAVE) { save() }
         } catch (exception: DataAccessException) {

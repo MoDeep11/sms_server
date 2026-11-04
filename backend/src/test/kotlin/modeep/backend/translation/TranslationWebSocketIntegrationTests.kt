@@ -1,10 +1,11 @@
 package modeep.backend.translation
 
 import io.mockk.every
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.mockk
-import modeep.backend.sign.SignFrameSaveResult
+import modeep.backend.shared.ChunkSaveResult
 import modeep.backend.sign.SignFrameService
-import modeep.backend.speech.SpeechAudioSaveResult
 import modeep.backend.speech.SpeechAudioService
 import modeep.backend.translation.protocol.TranslationCommandDecoder
 import modeep.backend.translation.transport.TranslationStompController
@@ -64,8 +65,9 @@ class TranslationWebSocketIntegrationTests {
         TranslationService::class, TranslationCommandDecoder::class, MockTranslationResponder::class)
     class TestConfig {
         @Bean fun objectMapper(): ObjectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
-        @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns SpeechAudioSaveResult(false, 1) }
-        @Bean fun signFrameService(): SignFrameService = mockk { every { save(any()) } returns SignFrameSaveResult(false, 1) }
+        @Bean fun meterRegistry(): MeterRegistry = SimpleMeterRegistry()
+        @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns ChunkSaveResult(false, 1) }
+        @Bean fun signFrameService(): SignFrameService = mockk { every { save(any()) } returns ChunkSaveResult(false, 1) }
     }
 
     // MockTranslationResponder는 translation.mock.enabled일 때만 등록된다. "mock" 태그 테스트에서만 켠다.

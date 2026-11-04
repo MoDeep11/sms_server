@@ -17,8 +17,9 @@ open class SignTranslationEntity(
     @Column(name = "request_id", nullable = false, unique = true)
     open val requestId: UUID,
 
-    // TODO: translation_status의 값이 정의되면 공통 enum으로 교체한다.
-    @Column(nullable = false)
+    // 순서값(ORDINAL)으로 저장하면 enum 순서가 바뀔 때 기존 행의 의미가 바뀌므로 이름으로 저장한다.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
     open var status: TranslationStatus,
 
     @Column(name = "result_text", columnDefinition = "text")

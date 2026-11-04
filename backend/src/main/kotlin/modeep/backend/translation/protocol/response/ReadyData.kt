@@ -26,5 +26,10 @@ data class MediaPolicy(
     @Schema(description = "AUDIO_CHUNK 전송 간격(ms)", example = "1000")
     val audioChunkIntervalMs: Int = 1000,
     @Schema(description = "STOMP 프레임 최대 크기(byte, 헤더 포함). 넘으면 STOMP ERROR 후 연결 종료", example = "8388608")
-    val maxMessageBytes: Int = 8_388_608,
-)
+    val maxMessageBytes: Int = MAX_MESSAGE_BYTES,
+) {
+    companion object {
+        /** WebSocket 전송 설정의 메시지 크기 제한과 같은 값이다. */
+        const val MAX_MESSAGE_BYTES = 8_388_608
+    }
+}

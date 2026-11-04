@@ -1,6 +1,8 @@
 package modeep.backend.speech
 
+import modeep.backend.shared.ChunkSaveResult
 import modeep.backend.shared.TranslationStatus
+import modeep.backend.shared.missingSequences
 import modeep.backend.speech.entity.SpeechAudioChunkEntity
 import modeep.backend.speech.entity.SpeechTranslationEntity
 import modeep.backend.speech.repository.SpeechAudioChunkRepository
@@ -23,7 +25,7 @@ class SpeechAudioService(
      * 이미 저장된 sequence(재전송)면 새로 저장하지 않고 duplicate로 알린다.
      */
     @Transactional
-    fun save(chunk: SpeechAudioChunk, audio: ByteArray): SpeechAudioSaveResult {
+    fun save(chunk: SpeechAudioChunk, audio: ByteArray): ChunkSaveResult {
         val translation = translations.findByRequestId(chunk.requestId)
             ?: translations.save(
                 SpeechTranslationEntity(
@@ -44,7 +46,7 @@ class SpeechAudioService(
                 channels = chunk.channels,
             ),
         )
-        return SpeechAudioSaveResult(duplicate, lastContiguousSequence(translation))
+        return ChunkSaveResult(duplicate, lastContiguousSequence(translation))
     }
 
     /** 1부터 빠짐없이 저장된 마지막 순번. 1이 없으면 0이다. */
@@ -58,9 +60,8 @@ class SpeechAudioService(
      */
     @Transactional
     fun commit(requestId: UUID, lastSequence: Int): List<Int> {
-        val translation = translations.findByRequestId(requestId) ?: return (1..minOf(lastSequence, 20)).toList()
-        val stored = chunks.findSequences(translation).toHashSet()
-        val missing = (1..lastSequence).asSequence().filterNot { it in stored }.take(20).toList()
+        val translation = translations.findByRequestId(requestId) ?: return missingSequences(emptySet(), lastSequence)
+        val missing = missingSequences(chunks.findSequences(translation).toHashSet(), lastSequence)
         if (missing.isEmpty()) translation.status = TranslationStatus.PROCESSING
         return missing
     }

@@ -9,7 +9,7 @@ import java.util.*
 
 /*
  * Swagger 문서 전용 모델. 웹소켓 메시지는 Swagger가 읽지 못하므로 STOMP SEND 본문의 JSON 형태를 그대로 옮겼다.
- * 실제 요청은 TranslationService.decode가 파싱하며, 이 클래스들은 서버 로직에서 쓰지 않는다.
+ * 실제 요청은 TranslationCommandDecoder가 파싱하며, 이 클래스들은 서버 로직에서 쓰지 않는다.
  * 실제 응답과 필드가 어긋나지 않는지는 TranslationDocsTests가 확인한다.
  */
 
