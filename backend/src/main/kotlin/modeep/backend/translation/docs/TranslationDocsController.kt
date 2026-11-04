@@ -24,7 +24,7 @@ private const val SERVER_TAG = "웹소켓 · 서버 → 클라이언트"
         Tag(
             name = CLIENT_TAG,
             description = """
-**연결** `ws://{host}/ws/v1/translations?mode=SPEECH_TO_TEXT|SIGN_TO_SPEECH&clientType=WEB|APP&clientVersion=1.0.0`
+**연결** `ws://{host}/ws/v1/translations?mode=SPEECH_TO_TEXT|SIGN_TO_SPEECH`
 
 STOMP over WebSocket이다. 잘못된 query는 HTTP 400, 허용하지 않은 Origin은 HTTP 403으로 거절한다.
 
@@ -32,7 +32,7 @@ STOMP over WebSocket이다. 잘못된 query는 HTTP 400, 허용하지 않은 Ori
 1. STOMP CONNECT → CONNECTED
 2. `/user/queue/translations` 구독 (모든 응답이 이 경로로 온다. 요청한 연결에만 전달된다)
 3. `/app/translations/ready` 로 `{}` 전송 → `READY` 수신
-4. 청크를 `/app/translations` 로 1초마다 sequence 1, 2, 3... 순서로 전송 → 청크마다 `ACK`, `PARTIAL`
+4. 청크를 `/app/translations` 로 sequence 1, 2, 3... 순서로 전송 (음성 1초마다, 수어 0.2초마다 3프레임씩) → 청크마다 `ACK`, `PARTIAL`
 5. 다 보내면 `COMMIT` 전송 → `ACK`(PROCESSING) 후 `FINAL` 또는 `FALLBACK`
 
 청크와 COMMIT은 모두 `/app/translations` 로 보내고 본문의 `type`으로 구분한다.
