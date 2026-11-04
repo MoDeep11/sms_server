@@ -9,7 +9,7 @@
 | READY 요청 (SEND) | `/app/translations/ready` |
 | 변환 요청 (SEND) | `/app/translations` |
 
-연결 Query는 기존과 같다: `mode=SIGN_TO_SPEECH|SPEECH_TO_TEXT`, `clientType=WEB|APP`, `clientVersion=1.0.0`.
+연결 Query는 `mode=SIGN_TO_SPEECH|SPEECH_TO_TEXT` 하나다.
 잘못된 Query는 HTTP 400, 허용하지 않은 Origin은 HTTP 403으로 거절한다.
 
 **기존 raw WebSocket 클라이언트와 호환되지 않는다.** 연결 후 STOMP CONNECT → CONNECTED → 응답 구독 → READY 요청 순서로 진행한다. READY는 HTTP Upgrade 직후 자동 전송되지 않는다. READY 요청 본문은 `{}`를 사용한다.
@@ -24,7 +24,7 @@
 import { Client } from '@stomp/stompjs';
 
 const client = new Client({
-  brokerURL: 'ws://localhost:8080/ws/v1/translations?mode=SPEECH_TO_TEXT&clientType=WEB&clientVersion=1.0.0',
+  brokerURL: 'ws://localhost:8080/ws/v1/translations?mode=SPEECH_TO_TEXT',
   splitLargeFrames: true,
   maxWebSocketChunkSize: 16 * 1024,
   onConnect: () => {
@@ -66,7 +66,7 @@ client.activate();
 | `COMMIT` (lastSequence=n) | `ACK`(`PROCESSING`, n) → `FINAL` |
 
 - 음성→텍스트 문장: `안녕하세요 오늘 날씨가 정말 좋네요` (FINAL은 끝에 `.`)
-- 수어→음성 문장: `저는 병원에 가고 싶습니다` (FINAL에 `speech.audioUrl`=`https://example.com/mock/audio/{requestId}.mp3` 포함, 실제 파일 없음)
+- 수어→음성 문장: `저는 내일 병원에 가고 싶습니다` (FINAL에 `speech.audioUrl`=`https://example.com/mock/audio/{requestId}.mp3` 포함, 실제 파일 없음)
 - 신뢰도는 PARTIAL 0.82, FINAL 0.95 고정이다. `FALLBACK`은 보내지 않는다.
 - 상태를 저장하지 않으므로 중복 청크(`duplicate`)·`SEQUENCE_GAP` 검사와 재전송 동작은 mock에서 재현되지 않는다.
 
@@ -74,7 +74,7 @@ client.activate();
 
 아래는 mock을 끈 실제 처리 기준이다.
 
-음성 청크(`AUDIO_CHUNK`)는 PostgreSQL에 커밋한 뒤 `ACK`를 보낸다. 수어 프레임 저장과 `PARTIAL`, `FINAL`, `FALLBACK`은 아직 구현 전이다. 잘못된 JSON·필드·미디어는 JSON `ERROR` 응답을 보낸다. STOMP RECEIPT는 저장 성공을 의미하지 않는다.
+음성 청크(`AUDIO_CHUNK`)와 수어 프레임 묶음(`VIDEO_CHUNK`)은 PostgreSQL에 커밋한 뒤 `ACK`를 보낸다. 수어 프레임 묶음은 S3 연결 전까지 `sign_frame_batch.frame_data`(bytea)에 한 행으로 저장한다. `PARTIAL`, `FINAL`, `FALLBACK`은 아직 구현 전이다. 잘못된 JSON·필드·미디어는 JSON `ERROR` 응답을 보낸다. STOMP RECEIPT는 저장 성공을 의미하지 않는다.
 
 | 응답 | 의미 | 클라이언트 동작 |
 | --- | --- | --- |
@@ -89,6 +89,7 @@ client.activate();
 - `TranslationStompController`: `@MessageMapping`, 연결별 `@SendToUser(broadcast = false)`, 예외 응답
 - `TranslationService`: 입력 파싱·검증, 음성 청크 저장 후 ACK, COMMIT 누락 검사
 - `SpeechAudioService`: 음성 청크 JPA 저장, COMMIT 시 빠진 번호 확인
+- `SignFrameService`: 수어 프레임 묶음 JPA 저장, COMMIT 시 빠진 번호 확인 (음성과 같은 규칙)
 - `dto/`: 요청·응답 DTO (클래스당 한 파일. 공통은 `dto`, 클라이언트→서버는 `dto/request`, 서버→클라이언트는 `dto/response`)
 
 별도 세션 맵·스레드풀·대기열은 만들지 않는다. Spring이 STOMP 연결·구독과 종료 시 정리를 담당한다. 수신·응답 순서 보존 설정을 사용한다. 실제 저장·AI 처리는 `TranslationService.receive`에 연결하고 그때 필요한 비동기 처리와 스트림 취소를 추가한다.

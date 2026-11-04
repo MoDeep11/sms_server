@@ -1,8 +1,8 @@
 package modeep.backend.translation.docs
 
+import modeep.backend.translation.TranslationStatus
 import modeep.backend.translation.dto.TranslationError
 import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationStatus
 import modeep.backend.translation.dto.request.AudioInput
 import modeep.backend.translation.dto.request.CommitInput
 import modeep.backend.translation.dto.request.VideoFrame
@@ -60,7 +60,7 @@ object TranslationDocsExamples {
     val ready = ReadyMessage(
         type = "READY",
         success = true,
-        data = ReadyData(connectionId = "k3n1x9ab", mode = TranslationMode.SPEECH_TO_TEXT, clientType = "WEB"),
+        data = ReadyData(connectionId = "k3n1x9ab", mode = TranslationMode.SPEECH_TO_TEXT),
         error = null,
     )
 
@@ -101,7 +101,7 @@ object TranslationDocsExamples {
         data = FinalData(
             mode = TranslationMode.SIGN_TO_SPEECH,
             result = FinalResult(
-                text = "저는 병원에 가고 싶습니다.",
+                text = "저는 내일 병원에 가고 싶습니다.",
                 confidence = 0.95,
                 speech = SpeechResult(
                     encoding = "MP3",

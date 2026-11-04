@@ -4,6 +4,7 @@ import modeep.backend.translation.dto.TranslationError
 import modeep.backend.translation.dto.TranslationMode
 import modeep.backend.translation.dto.TranslationResponse
 import modeep.backend.translation.dto.response.ReadyData
+import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.messaging.Message
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Controller
 class TranslationStompController(
     private val service: TranslationService,
     private val messagingTemplate: SimpMessagingTemplate,
+    private val meters: MeterRegistry,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -51,11 +53,13 @@ class TranslationStompController(
         message: Message<ByteArray>,
         headers: SimpMessageHeaderAccessor,
     ) {
-        val sessionId = sessionId(headers)
-        service.receive(
-            json = message.payload.toString(Charsets.UTF_8),
-            mode = translationMode(headers),
-        ).forEach { sendToSession(sessionId, it) }
+        meters.timed(Stage.HANDLE_TOTAL) {
+            val sessionId = sessionId(headers)
+            service.receive(
+                json = message.payload.toString(Charsets.UTF_8),
+                mode = translationMode(headers),
+            ).forEach { response -> meters.timed(Stage.ACK_SEND) { sendToSession(sessionId, response) } }
+        }
     }
 
     /** `@SendToUser(broadcast = false)`와 같이 sessionId로 지정한 연결에만 전달한다. */
