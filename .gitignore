@@ -71,4 +71,4 @@ docker-compose.override.yml
 *.tmp
 *.temp
 *.swp
-*~
+*~ai/assets/*.wav
