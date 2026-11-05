@@ -1,11 +1,17 @@
 package modeep.backend.translation
 
-import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationResponse
-import modeep.backend.translation.dto.request.CommitCommand
-import modeep.backend.translation.dto.request.MediaChunk
-import modeep.backend.translation.dto.request.TranslationCommand
-import modeep.backend.translation.dto.response.*
+import modeep.backend.shared.TranslationMode
+import modeep.backend.shared.TranslationStatus
+import modeep.backend.translation.protocol.request.CommitCommand
+import modeep.backend.translation.protocol.request.MediaChunk
+import modeep.backend.translation.protocol.request.TranslationCommand
+import modeep.backend.translation.protocol.response.AckData
+import modeep.backend.translation.protocol.response.FinalData
+import modeep.backend.translation.protocol.response.FinalResult
+import modeep.backend.translation.protocol.response.PartialData
+import modeep.backend.translation.protocol.response.PartialResult
+import modeep.backend.translation.protocol.response.SpeechResult
+import modeep.backend.translation.protocol.response.TranslationResponse
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import java.util.*

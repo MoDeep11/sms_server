@@ -1,13 +1,21 @@
 package modeep.backend.translation.docs
 
-import modeep.backend.translation.TranslationStatus
-import modeep.backend.translation.dto.TranslationError
-import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.request.AudioInput
-import modeep.backend.translation.dto.request.CommitInput
-import modeep.backend.translation.dto.request.VideoFrame
-import modeep.backend.translation.dto.request.VideoInput
-import modeep.backend.translation.dto.response.*
+import modeep.backend.shared.TranslationMode
+import modeep.backend.shared.TranslationStatus
+import modeep.backend.translation.protocol.request.AudioInput
+import modeep.backend.translation.protocol.request.CommitInput
+import modeep.backend.translation.protocol.request.VideoFrame
+import modeep.backend.translation.protocol.request.VideoInput
+import modeep.backend.translation.protocol.response.AckData
+import modeep.backend.translation.protocol.response.FallbackData
+import modeep.backend.translation.protocol.response.FallbackResult
+import modeep.backend.translation.protocol.response.FinalData
+import modeep.backend.translation.protocol.response.FinalResult
+import modeep.backend.translation.protocol.response.PartialData
+import modeep.backend.translation.protocol.response.PartialResult
+import modeep.backend.translation.protocol.response.ReadyData
+import modeep.backend.translation.protocol.response.SpeechResult
+import modeep.backend.translation.protocol.response.TranslationError
 import java.time.Instant
 import java.util.*
 

@@ -1,17 +1,23 @@
 package modeep.backend.translation
 
-import modeep.backend.audio.SpeechAudioChunk
-import modeep.backend.audio.SpeechAudioService
-import modeep.backend.translation.dto.TranslationError
-import modeep.backend.translation.dto.TranslationMode
-import modeep.backend.translation.dto.TranslationResponse
-import modeep.backend.translation.dto.request.AudioChunk
-import modeep.backend.translation.dto.request.CommitCommand
-import modeep.backend.translation.dto.request.VideoChunk
-import modeep.backend.translation.dto.response.AckData
-import modeep.backend.video.SignFrame
-import modeep.backend.video.SignFrameBatch
-import modeep.backend.video.SignFrameService
+import modeep.backend.shared.ChunkSaveResult
+import modeep.backend.shared.TranslationMode
+import modeep.backend.shared.TranslationStatus
+import modeep.backend.sign.SignFrame
+import modeep.backend.sign.SignFrameBatch
+import modeep.backend.sign.SignFrameService
+import modeep.backend.speech.SpeechAudioChunk
+import modeep.backend.speech.SpeechAudioService
+import modeep.backend.translation.metrics.Stage
+import modeep.backend.translation.metrics.timed
+import modeep.backend.translation.protocol.TranslationCommandDecoder
+import modeep.backend.translation.protocol.TranslationProtocolException
+import modeep.backend.translation.protocol.request.AudioChunk
+import modeep.backend.translation.protocol.request.CommitCommand
+import modeep.backend.translation.protocol.request.VideoChunk
+import modeep.backend.translation.protocol.response.AckData
+import modeep.backend.translation.protocol.response.TranslationError
+import modeep.backend.translation.protocol.response.TranslationResponse
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.slf4j.LoggerFactory
@@ -77,7 +83,7 @@ class TranslationService(
     }
 
     private fun storeAudio(chunk: AudioChunk): TranslationResponse = store(chunk.requestId, chunk.sequence) {
-        val saved = speechAudio.save(
+        speechAudio.save(
             SpeechAudioChunk(
                 requestId = chunk.requestId,
                 sequence = chunk.sequence,
@@ -88,12 +94,11 @@ class TranslationService(
             ),
             Base64.getDecoder().decode(chunk.input.contentBase64),
         )
-        saved.duplicate to saved.lastStoredSequence
     }
 
     /** VIDEO_CHUNK 하나(프레임 묶음)를 한 행으로 저장한 뒤 ACK한다. */
     private fun storeVideo(chunk: VideoChunk): TranslationResponse = store(chunk.requestId, chunk.sequence) {
-        val saved = signFrames.save(
+        signFrames.save(
             SignFrameBatch(
                 requestId = chunk.requestId,
                 sequence = chunk.sequence,
@@ -106,11 +111,10 @@ class TranslationService(
                 },
             ),
         )
-        saved.duplicate to saved.lastStoredSequence
     }
 
-    /** [save]가 커밋까지 끝난 경우에만 ACK를 만든다. save는 (duplicate, lastStoredSequence)를 돌려준다. */
-    private inline fun store(requestId: UUID, sequence: Int, save: () -> Pair<Boolean, Int>): TranslationResponse {
+    /** [save]가 커밋까지 끝난 경우에만 ACK를 만든다. */
+    private inline fun store(requestId: UUID, sequence: Int, save: () -> ChunkSaveResult): TranslationResponse {
         val (duplicate, lastStoredSequence) = try {
             meters.timed(Stage.DB_SAVE) { save() }
         } catch (exception: DataAccessException) {

@@ -13,7 +13,7 @@ private const val SERVER_TAG = "웹소켓 · 서버 → 클라이언트"
 /**
  * 웹소켓(STOMP) 메시지 형식을 Swagger에 보여 주기 위한 문서 전용 컨트롤러.
  *
- * 실제 통신은 [modeep.backend.translation.TranslationStompController]가 처리한다.
+ * 실제 통신은 [modeep.backend.translation.transport.TranslationStompController]가 처리한다.
  * 여기 엔드포인트는 메시지 하나를 HTTP 하나로 표현했을 뿐이며 요청을 받아도 아무것도 저장·처리하지 않는다.
  * POST는 "클라이언트가 보내는 메시지"의 본문 형식, GET은 "서버가 보내는 메시지"의 형식과 예시를 담는다.
  */

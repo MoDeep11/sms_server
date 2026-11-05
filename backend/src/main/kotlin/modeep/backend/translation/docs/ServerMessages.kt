@@ -1,8 +1,13 @@
 package modeep.backend.translation.docs
 
 import io.swagger.v3.oas.annotations.media.Schema
-import modeep.backend.translation.dto.TranslationError
-import modeep.backend.translation.dto.response.*
+import modeep.backend.translation.protocol.response.AckData
+import modeep.backend.translation.protocol.response.FallbackData
+import modeep.backend.translation.protocol.response.FinalData
+import modeep.backend.translation.protocol.response.PartialData
+import modeep.backend.translation.protocol.response.ReadyData
+import modeep.backend.translation.protocol.response.TranslationError
+import modeep.backend.translation.protocol.response.TranslationResponse
 import java.util.*
 
 /*

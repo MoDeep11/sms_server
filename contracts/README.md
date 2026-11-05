@@ -56,7 +56,7 @@ FE ─COMMIT─────────────▶ BE ─Commit + half-close
 
 - SIGN_TO_SPEECH: JPEG → MediaPipe → CV(gloss) → LLM(자연어 문장) → TTS(WAV). `FinalResult.text`는 LLM 문장이며 gloss는 응답에 넣지 않는다.
 - SPEECH_TO_TEXT: Audio → STT. `speech`는 채우지 않는다.
-- 생성되는 Java 클래스 중 `VideoChunk`, `AudioChunk`, `VideoFrame`, `FinalResult`, `FallbackResult`, `TranslationMode`는 BE `translation.dto`의 클래스와 이름이 같다. BE 매퍼에서는 import alias(예: `import modeep.contracts.ai.v1.VideoChunk as GrpcVideoChunk`)를 쓴다.
+- 생성되는 Java 클래스 중 `VideoChunk`, `AudioChunk`, `VideoFrame`, `FinalResult`, `FallbackResult`, `TranslationMode`는 BE `translation.protocol`·`shared`의 클래스와 이름이 같다. BE 매퍼에서는 import alias(예: `import modeep.contracts.ai.v1.VideoChunk as GrpcVideoChunk`)를 쓴다.
 - 요청·응답의 단일 메시지 최대 크기는 STOMP와 같은 8 MiB이며 양쪽 채널 옵션을 동일하게 설정한다.
 - AI가 중간 결과를 보내지 않으므로 BE는 FE에 `PARTIAL`을 보내지 않는다. FE 명세도 이에 맞춰 조정해야 한다.
 
