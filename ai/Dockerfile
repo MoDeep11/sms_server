@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS builder
+FROM python:3.14-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -25,10 +25,10 @@ RUN .venv/bin/python -m grpc_tools.protoc \
     --python_out=src/app/generated \
     --pyi_out=src/app/generated \
     --grpc_python_out=src/app/generated \
-    /workspace/contracts/proto/ai/v1/ai_service.proto
+    /workspace/contracts/proto/sms/ai/v1/sms_ai.proto
 
 
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
