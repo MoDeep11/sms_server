@@ -62,4 +62,18 @@ FE ─COMMIT─────────────▶ BE ─Commit + half-close
 
 팀 API 명세서와 달리 buf STANDARD를 위해 enum 값에 enum 이름 접두사를 붙인다. TTS는 입력용 `AudioEncoding`을 재사용하지 않고 WAV만 가진 `SpeechEncoding`을 쓴다. 서비스가 명세의 `StreamRequest`와 `StreamResponse` 이름을 유지하므로 buf의 `RPC_REQUEST_STANDARD_NAME`, `RPC_RESPONSE_STANDARD_NAME` 규칙만 예외로 둔다.
 
-이 단계에서는 계약과 인터페이스만 정의한다. 위 규칙을 실행하는 AI 서버 상태 머신은 후속 이슈에서 구현한다.
+## Mock AI 서버 로컬 실행
+
+AI 서버는 `grpc.aio` 기반이며 기본적으로 Mock CV·STT·LLM·TTS 구현을 사용한다. 따라서 모델이나 GPU 없이 두 번역 모드의 전체 gRPC 흐름을 확인할 수 있다.
+
+```bash
+cd ai
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+./scripts/generate_proto.sh
+PYTHONPATH=src:src/app/generated .venv/bin/python -m app.grpc_main
+```
+
+기본 주소는 `0.0.0.0:50051`이며 `GRPC_HOST`, `GRPC_PORT`, `LOG_LEVEL`로 변경한다. 동시 스트림 수는 `MAX_CONCURRENT_STREAMS`로 설정하며 기본값은 32다. 한도를 넘으면 gRPC `RESOURCE_EXHAUSTED`를 반환한다. 보정된 confidence에 대한 낮은 신뢰도 fallback은 기본적으로 꺼져 있고, `LOW_CONFIDENCE_THRESHOLD=0.60`처럼 설정하면 활성화된다.
+
+테스트는 생성 코드가 준비된 상태에서 `cd ai && .venv/bin/pytest`로 실행한다. Docker Compose를 사용할 때는 `docker compose up --build ai`로 실행한다.

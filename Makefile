@@ -14,7 +14,7 @@ install-ai:
 	cd ai && $(PYTHON) -m venv .venv && ./.venv/bin/pip install -r requirements-dev.txt
 
 ai:
-	cd ai && .venv/bin/python -m app.main
+	cd ai && PYTHONPATH=src:src/app/generated .venv/bin/python -m app.grpc_main
 
 up:
 	docker compose up -d
