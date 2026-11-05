@@ -1,0 +1,149 @@
+syntax = "proto3";
+
+package sms.ai.v1;
+
+option java_multiple_files = true;
+// Spring Modulith가 생성 코드를 backend 애플리케이션 모듈로 인식하지 않도록 둔다.
+option java_package = "modeep.contracts.ai.v1";
+option java_outer_classname = "SmsAiProto";
+
+// BE가 입력 요청 단위 미디어를 보내고 AI가 최종 결과 하나를 반환하는 서비스다.
+service AIService {
+  // 클라이언트 스트리밍이며 스트림 하나가 입력 요청(request_id) 하나다.
+  rpc TranslateStream(stream StreamRequest) returns (StreamResponse);
+}
+
+// 입력 요청의 번역 방향이다.
+enum TranslationMode {
+  TRANSLATION_MODE_UNSPECIFIED = 0;
+  TRANSLATION_MODE_SIGN_TO_SPEECH = 1;
+  TRANSLATION_MODE_SPEECH_TO_TEXT = 2;
+}
+
+// 입력 음성 바이트의 인코딩 방식이다.
+enum AudioEncoding {
+  AUDIO_ENCODING_UNSPECIFIED = 0;
+  AUDIO_ENCODING_WEBM_OPUS = 1; // 헤더가 첫 청크에만 있으므로 입력 요청 안의 청크를 이어서 디코딩한다.
+  AUDIO_ENCODING_OPUS = 2;
+  AUDIO_ENCODING_PCM_S16LE = 3;
+}
+
+// 합성 음성 인코딩이며 팀 계약상 WAV만 허용한다.
+enum SpeechEncoding {
+  SPEECH_ENCODING_UNSPECIFIED = 0;
+  SPEECH_ENCODING_WAV = 1;
+}
+
+// FE가 입력 구간을 끝낸 이유다.
+enum CommitReason {
+  COMMIT_REASON_UNSPECIFIED = 0;
+  COMMIT_REASON_USER_FINISHED = 1;
+}
+
+// 정상 결과를 만들지 못해 fallback하는 이유다.
+enum FallbackReason {
+  FALLBACK_REASON_UNSPECIFIED = 0;
+  FALLBACK_REASON_LOW_CONFIDENCE = 1;
+  FALLBACK_REASON_POOR_INPUT_QUALITY = 2;
+}
+
+// BE가 입력 요청 하나의 AI 스트림으로 보내는 메시지다.
+message StreamRequest {
+  string session_id = 1; // BE 통역 세션(STOMP 연결) UUID이며 로그·추적용으로 스트림 안에서 항상 같다.
+  string request_id = 2; // FE requestId이며 스트림 안에서 항상 같고 응답에 그대로 돌려준다.
+  oneof payload {
+    StartRequest start_request = 10;
+    VideoChunk video_chunk = 11;
+    AudioChunk audio_chunk = 12;
+    Commit commit = 13;
+  }
+  reserved 14;
+  reserved "start_session", "end_session";
+}
+
+// 스트림의 첫 메시지이며 정확히 한 번 보내 입력 요청의 번역 모드를 정한다.
+message StartRequest {
+  TranslationMode mode = 1; // 이 입력 요청에서 바뀌지 않는 번역 방향이다.
+}
+
+// JPEG 영상 프레임 하나다.
+message VideoFrame {
+  uint64 frame_index = 1; // 입력 요청 안에서 계속 증가하는 1 기반 프레임 번호다.
+  string captured_at = 2; // 촬영 시각인 ISO 8601 UTC 문자열이며 Z로 끝난다.
+  bytes jpeg_data = 3; // BE가 Base64를 디코딩한 빈 값이 아닌 JPEG 원본 바이트다.
+}
+
+// 한 입력 요청의 일부인 영상 청크다.
+message VideoChunk {
+  uint32 sequence = 1; // 입력 요청마다 1부터 증가하는 청크 번호다.
+  string timestamp = 2; // 클라이언트 메시지 생성 시각인 ISO 8601 UTC 문자열이며 Z로 끝난다.
+  uint32 fps = 3; // 초당 프레임 수다.
+  uint32 width = 4; // 픽셀 단위 영상 너비다.
+  uint32 height = 5; // 픽셀 단위 영상 높이다.
+  repeated VideoFrame frames = 6; // 촬영 순서대로 담은 JPEG 프레임이다.
+  optional bool non_manual_features_enabled = 7; // 없으면 true로 해석한다.
+  string domain_context = 8; // 빈 값이면 도메인 힌트가 없다는 뜻이다.
+}
+
+// 한 입력 요청의 일부인 음성 청크다.
+message AudioChunk {
+  uint32 sequence = 1; // 입력 요청마다 1부터 증가하는 청크 번호다.
+  string timestamp = 2; // 클라이언트 메시지 생성 시각인 ISO 8601 UTC 문자열이며 Z로 끝난다.
+  string captured_at = 3; // 녹음 시각인 ISO 8601 UTC 문자열이며 Z로 끝난다.
+  AudioEncoding encoding = 4; // audio_data의 입력 인코딩 방식이다.
+  uint32 sample_rate_hz = 5; // Hz 단위 샘플링 주파수다.
+  uint32 channels = 6; // 오디오 채널 수다.
+  uint32 duration_ms = 7; // 밀리초 단위 청크 재생 시간이다.
+  bytes audio_data = 8; // BE가 Base64를 디코딩한 빈 값이 아닌 오디오 원본 바이트다.
+  string locale = 9; // 빈 값이면 ko-KR로 해석한다.
+  string domain_context = 10; // 빈 값이면 도메인 힌트가 없다는 뜻이다.
+}
+
+// 스트림의 마지막 메시지이며 FE 입력 구간 종료를 알리고 최종 처리를 확정한다.
+message Commit {
+  uint32 last_sequence = 1; // 입력 요청의 마지막 청크 sequence다.
+  CommitReason reason = 2; // BE는 이 메시지를 보낸 직후 요청 스트림을 half-close한다.
+}
+
+// AI가 입력 요청 하나에 대해 정확히 한 번 반환하는 응답이다.
+message StreamResponse {
+  string session_id = 1; // 요청 스트림과 같은 BE 통역 세션 UUID다.
+  string request_id = 2; // 요청 스트림과 같은 FE requestId다.
+  oneof payload {
+    FinalResult final_result = 12;
+    FallbackResult fallback_result = 13;
+    TranslationError error = 14;
+  }
+  reserved 10, 11, 15;
+  reserved "session_ready", "partial_result", "session_ended";
+}
+
+// SIGN_TO_SPEECH의 최종 결과에만 들어가는 합성 음성이다.
+message SpeechOutput {
+  SpeechEncoding encoding = 1; // 항상 SPEECH_ENCODING_WAV다.
+  bytes audio_data = 2; // AI가 생성한 WAV 원본 바이트이며 BE가 저장하고 URL을 만든다.
+  uint32 duration_ms = 3; // 밀리초 단위 합성 음성 재생 시간이다.
+}
+
+// 성공적으로 끝난 입력 요청의 종결 번역 결과다.
+message FinalResult {
+  string text = 1; // SIGN_TO_SPEECH에서는 CV gloss를 LLM이 만든 자연어 문장이다.
+  optional float confidence = 2; // 0.0~1.0 신뢰도이며 없으면 모델이 제공하지 않은 것이다.
+  SpeechOutput speech = 3; // SIGN_TO_SPEECH에서만 채우고 SPEECH_TO_TEXT에서는 비운다.
+  uint64 processing_latency_ms = 4; // AI가 Commit을 받은 뒤 최종 결과를 보낼 때까지 걸린 밀리초다.
+}
+
+// 입력 품질이나 신뢰도 때문에 정상 결과 대신 보내는 종결 결과다.
+message FallbackResult {
+  FallbackReason reason = 1; // fallback 판정 이유다.
+  optional float observed_confidence = 2; // 0.0~1.0이며 없으면 신뢰도를 제공하지 않은 것이다.
+  string message = 3; // 기본 안내 문구이며 FE에 보낼 최종 문구는 BE가 정할 수 있다.
+  bool retryable = 4; // 같은 입력 요청을 다시 시도할 수 있는지 나타낸다.
+}
+
+// 입력 요청을 실패로 끝내되 다른 입력 요청과 세션은 유지하는 오류다.
+message TranslationError {
+  string code = 1; // 계약 문서에 정의된 7개 오류 코드 문자열 중 하나다.
+  string message = 2; // 운영자용 오류 설명이다.
+  bool retryable = 3; // 같은 입력 요청을 다시 시도할 수 있는지 나타낸다.
+}
