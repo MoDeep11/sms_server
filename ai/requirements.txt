@@ -1,0 +1,5 @@
+fastapi==0.142.2
+grpcio==1.84.0
+grpcio-tools==1.84.0
+numpy==2.3.4
+protobuf==7.36.2
