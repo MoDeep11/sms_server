@@ -1,5 +1,7 @@
 package modeep.backend.translation
 
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import modeep.backend.shared.ChunkSaveResult
 import modeep.backend.shared.TranslationMode
 import modeep.backend.shared.TranslationStatus
@@ -18,8 +20,6 @@ import modeep.backend.translation.protocol.request.VideoChunk
 import modeep.backend.translation.protocol.response.AckData
 import modeep.backend.translation.protocol.response.TranslationError
 import modeep.backend.translation.protocol.response.TranslationResponse
-import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service

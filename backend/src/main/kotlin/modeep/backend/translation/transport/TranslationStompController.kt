@@ -1,5 +1,6 @@
 package modeep.backend.translation.transport
 
+import io.micrometer.core.instrument.MeterRegistry
 import modeep.backend.shared.TranslationMode
 import modeep.backend.translation.TranslationService
 import modeep.backend.translation.metrics.Stage
@@ -8,7 +9,6 @@ import modeep.backend.translation.protocol.TranslationProtocolException
 import modeep.backend.translation.protocol.response.ReadyData
 import modeep.backend.translation.protocol.response.TranslationError
 import modeep.backend.translation.protocol.response.TranslationResponse
-import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.messaging.Message
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler
@@ -33,15 +33,13 @@ class TranslationStompController(
      */
     @MessageMapping("/translations/ready")
     @SendToUser("/queue/translations", broadcast = false)
-    fun ready(headers: SimpMessageHeaderAccessor): TranslationResponse {
-        return TranslationResponse(
-            type = "READY",
-            data = ReadyData(
-                connectionId = sessionId(headers),
-                mode = translationMode(headers),
-            ),
-        )
-    }
+    fun ready(headers: SimpMessageHeaderAccessor): TranslationResponse = TranslationResponse(
+        type = "READY",
+        data = ReadyData(
+            connectionId = sessionId(headers),
+            mode = translationMode(headers),
+        ),
+    )
 
     /**
      * Client SEND: /app/translations
@@ -124,12 +122,9 @@ class TranslationStompController(
         )
     }
 
-    private fun sessionId(headers: SimpMessageHeaderAccessor): String =
-        headers.sessionId
-            ?: throw IllegalStateException("STOMP sessionId가 없습니다.")
+    private fun sessionId(headers: SimpMessageHeaderAccessor): String = headers.sessionId
+        ?: throw IllegalStateException("STOMP sessionId가 없습니다.")
 
-    private fun translationMode(headers: SimpMessageHeaderAccessor): TranslationMode =
-        headers.sessionAttributes?.get(TranslationHandshakeInterceptor.ATTR_TRANSLATION_MODE) as? TranslationMode
-            ?: throw IllegalStateException("translation.mode 세션 정보가 없습니다.")
-
+    private fun translationMode(headers: SimpMessageHeaderAccessor): TranslationMode = headers.sessionAttributes?.get(TranslationHandshakeInterceptor.ATTR_TRANSLATION_MODE) as? TranslationMode
+        ?: throw IllegalStateException("translation.mode 세션 정보가 없습니다.")
 }

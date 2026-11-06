@@ -19,10 +19,10 @@ class TranslationWebSocketConfig(
     @Qualifier("clientOutboundChannel")
     private val outboundChannel: ObjectProvider<MessageChannel>,
 
-    //허용할 주소
+    // 허용할 주소
     @Value(
         "\${translation.websocket.allowed-origins:" +
-                "http://localhost:5173,http://localhost:3000}",
+            "http://localhost:5173,http://localhost:3000}",
     )
     private val allowedOrigins: String,
 ) : WebSocketMessageBrokerConfigurer {
@@ -50,10 +50,10 @@ class TranslationWebSocketConfig(
      * /user prefix routes to a session-specific user destination.
      */
 
-    //메세지 브로커 설정
+    // 메세지 브로커 설정
     override fun configureMessageBroker(registry: MessageBrokerRegistry) {
-        registry.setApplicationDestinationPrefixes("/app") //서버 요청 들어올때 앞에붙는 prefix
-        registry.setUserDestinationPrefix("/user") //subscribe에 전송할때 앞에붙는 prefix
+        registry.setApplicationDestinationPrefixes("/app") // 서버 요청 들어올때 앞에붙는 prefix
+        registry.setUserDestinationPrefix("/user") // subscribe에 전송할때 앞에붙는 prefix
 
         registry.enableSimpleBroker("/queue")
 
@@ -79,12 +79,11 @@ class TranslationWebSocketConfig(
         registration.interceptors(TranslationDestinationInterceptor(outboundChannel))
     }
 
-    private fun allowedOriginArray(): Array<String> =
-        allowedOrigins
-            .split(',')
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .toTypedArray()
+    private fun allowedOriginArray(): Array<String> = allowedOrigins
+        .split(',')
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .toTypedArray()
 
     private companion object {
 

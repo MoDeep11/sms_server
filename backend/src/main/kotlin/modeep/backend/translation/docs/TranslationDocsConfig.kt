@@ -24,7 +24,6 @@ class TranslationDocsConfig {
         }
     }
 
-    private fun Schema<*>.isNullable(): Boolean =
-        types?.contains("null") == true ||
-                oneOf?.any { it.types?.contains("null") == true } == true
+    private fun Schema<*>.isNullable(): Boolean = types?.contains("null") == true ||
+        oneOf?.any { it.types?.contains("null") == true } == true
 }

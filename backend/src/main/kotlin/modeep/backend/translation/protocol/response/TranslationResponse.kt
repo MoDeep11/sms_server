@@ -24,8 +24,8 @@ data class TranslationResponse(
 data class TranslationError(
     @Schema(
         description = "오류 코드. INVALID_MESSAGE(JSON 구조/필드 오류), INVALID_MEDIA(Base64/JPEG/PCM 손상), " +
-                "UNSUPPORTED_MEDIA_FORMAT(지원하지 않는 인코딩), MODE_INPUT_MISMATCH(연결 모드와 입력 종류 불일치), " +
-                "SEQUENCE_GAP(COMMIT 전 빠진 청크), STORAGE_UNAVAILABLE(저장 실패), INTERNAL_ERROR(서버 내부 오류)",
+            "UNSUPPORTED_MEDIA_FORMAT(지원하지 않는 인코딩), MODE_INPUT_MISMATCH(연결 모드와 입력 종류 불일치), " +
+            "SEQUENCE_GAP(COMMIT 전 빠진 청크), STORAGE_UNAVAILABLE(저장 실패), INTERNAL_ERROR(서버 내부 오류)",
         allowableValues = [
             "INVALID_MESSAGE", "INVALID_MEDIA", "UNSUPPORTED_MEDIA_FORMAT", "MODE_INPUT_MISMATCH",
             "SEQUENCE_GAP", "STORAGE_UNAVAILABLE", "INTERNAL_ERROR",

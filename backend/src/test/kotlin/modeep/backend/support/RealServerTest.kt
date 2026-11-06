@@ -67,8 +67,7 @@ abstract class RealServerTest(private val reportName: String, title: String) {
         "--translation.mock.enabled=false",
     )
 
-    protected fun startServer(): ConfigurableApplicationContext =
-        SpringApplicationBuilder(BackendApplication::class.java).run(*(listOf("--server.port=0") + serverArgs()).toTypedArray())
+    protected fun startServer(): ConfigurableApplicationContext = SpringApplicationBuilder(BackendApplication::class.java).run(*(listOf("--server.port=0") + serverArgs()).toTypedArray())
 
     /** 별도 JVM으로 띄운 서버. kill()로 SIGKILL 할 수 있다. 로그는 build/test-app-logs/ 에 남는다. */
     protected fun startServerProcess(name: String, extraArgs: List<String> = emptyList(), redisPort: Int = 6379): AppProcess {
@@ -79,14 +78,12 @@ abstract class RealServerTest(private val reportName: String, title: String) {
     protected val ConfigurableApplicationContext.port: Int
         get() = requireNotNull(environment.getProperty("local.server.port")).toInt()
 
-    protected fun chunk(requestId: UUID, sequence: Int) =
-        """{"type":"AUDIO_CHUNK","requestId":"$requestId","sequence":$sequence,"timestamp":"2026-09-06T12:05:01Z",""" +
-            """"input":{"capturedAt":"2026-09-06T12:05:00Z","encoding":"PCM_S16LE","sampleRateHz":16000,"channels":1,""" +
-            """"durationMs":1000,"contentBase64":"$oneSecondAudio"}}"""
+    protected fun chunk(requestId: UUID, sequence: Int) = """{"type":"AUDIO_CHUNK","requestId":"$requestId","sequence":$sequence,"timestamp":"2026-09-06T12:05:01Z",""" +
+        """"input":{"capturedAt":"2026-09-06T12:05:00Z","encoding":"PCM_S16LE","sampleRateHz":16000,"channels":1,""" +
+        """"durationMs":1000,"contentBase64":"$oneSecondAudio"}}"""
 
-    protected fun commit(requestId: UUID) =
-        """{"type":"COMMIT","requestId":"$requestId","timestamp":"2026-09-06T12:06:00Z",""" +
-            """"input":{"lastSequence":$chunksPerRequest,"reason":"USER_FINISHED"}}"""
+    protected fun commit(requestId: UUID) = """{"type":"COMMIT","requestId":"$requestId","timestamp":"2026-09-06T12:06:00Z",""" +
+        """"input":{"lastSequence":$chunksPerRequest,"reason":"USER_FINISHED"}}"""
 
     /** 서버가 실제로 저장한 순서대로 (id = INSERT 순서). */
     protected fun storedInOrder(requestId: UUID): List<Int> = query(
@@ -96,13 +93,11 @@ abstract class RealServerTest(private val reportName: String, title: String) {
 
     protected fun storedSequences(requestId: UUID): Set<Int> = storedInOrder(requestId).toSet()
 
-    protected fun tableBytes(table: String = "speech_audio_chunk"): Long =
-        query("select coalesce(pg_total_relation_size(to_regclass('$table')), 0)::int").single().toLong()
+    protected fun tableBytes(table: String = "speech_audio_chunk"): Long = query("select coalesce(pg_total_relation_size(to_regclass('$table')), 0)::int").single().toLong()
 
-    protected fun query(sql: String): List<Int> =
-        postgres.connect().use { connection ->
-            connection.createStatement().executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getInt(1)) } }
-        }
+    protected fun query(sql: String): List<Int> = postgres.connect().use { connection ->
+        connection.createStatement().executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getInt(1)) } }
+    }
 
     protected fun p(values: List<Double>, percentile: Int) = values.sorted()[(values.size * percentile / 100).coerceAtMost(values.size - 1)]
 
@@ -124,6 +119,7 @@ abstract class RealServerTest(private val reportName: String, title: String) {
 
         /** 연결이 끊긴 것을 클라이언트가 알아챈 시각과 방식. 모르면 null. */
         @Volatile var closedAt: Long? = null
+
         @Volatile var closedBy: String? = null
 
         init {

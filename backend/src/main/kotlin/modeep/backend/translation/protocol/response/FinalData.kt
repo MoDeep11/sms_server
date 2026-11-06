@@ -34,7 +34,7 @@ data class SpeechResult(
     val encoding: String,
     @Schema(
         description = "서버가 만든 임시 HTTPS URL. 만료되므로 받은 즉시 사용한다",
-        example = "https://example.com/mock/audio/550e8400-e29b-41d4-a716-446655440000.mp3"
+        example = "https://example.com/mock/audio/550e8400-e29b-41d4-a716-446655440000.mp3",
     )
     val audioUrl: String,
     @Schema(description = "음성 길이(ms)", example = "2400")

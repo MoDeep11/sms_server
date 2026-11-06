@@ -29,7 +29,6 @@ class TranslationDestinationInterceptor(
         message: Message<*>,
         channel: MessageChannel,
     ): Message<*>? {
-
         val accessor =
             MessageHeaderAccessor.getAccessor(
                 message,
@@ -39,7 +38,7 @@ class TranslationDestinationInterceptor(
         /*
          * Translation handshake를 통과한 세션에만
          * translation destination 정책을 적용한다.
-        */
+         */
         val isTranslationSession =
             accessor.sessionAttributes
                 ?.containsKey(ATTR_TRANSLATION_MODE)
@@ -101,10 +100,9 @@ class TranslationDestinationInterceptor(
         command: StompCommand,
         destination: String?,
     ): Nothing {
-
         log.debug(
             "Rejected translation STOMP destination: " +
-                    "command={}, destination={}",
+                "command={}, destination={}",
             command,
             destination,
         )

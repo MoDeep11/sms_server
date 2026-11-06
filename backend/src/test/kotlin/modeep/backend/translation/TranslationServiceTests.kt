@@ -41,7 +41,7 @@ class TranslationServiceTests {
     fun `저장에 성공하면 ACK, 이미 있던 청크면 duplicate ACK를 보낸다`() {
         every { speechAudio.save(any(), any()) } returnsMany listOf(
             ChunkSaveResult(false, 1),
-            ChunkSaveResult(true, 1)
+            ChunkSaveResult(true, 1),
         )
 
         val first = speech(audioJson(1))
@@ -95,7 +95,7 @@ class TranslationServiceTests {
     fun `수어 프레임 묶음은 저장에 성공한 뒤 ACK, 실패하면 재시도 가능한 오류를 보낸다`() {
         every { signFrames.save(any()) } returns ChunkSaveResult(
             false,
-            1
+            1,
         ) andThenThrows QueryTimeoutException("db timeout")
 
         val ack = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH).single()
@@ -189,9 +189,12 @@ class TranslationServiceTests {
         assertEquals(true, command.input.nonManualFeaturesEnabled)
         assertEquals(1, command.input.frames.size)
         listOf(video.replace(base64, "/9j/2Q=="), video.replace("\"width\":2", "\"width\":3")).forEach { invalid ->
-            assertEquals("INVALID_MEDIA", assertFailsWith<TranslationProtocolException> {
-                decoder.decode(invalid, TranslationMode.SIGN_TO_SPEECH)
-            }.code)
+            assertEquals(
+                "INVALID_MEDIA",
+                assertFailsWith<TranslationProtocolException> {
+                    decoder.decode(invalid, TranslationMode.SIGN_TO_SPEECH)
+                }.code,
+            )
         }
     }
 

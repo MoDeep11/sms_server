@@ -29,11 +29,10 @@ import java.util.*
 @ConditionalOnProperty(name = ["translation.mock.enabled"], havingValue = "true")
 class MockTranslationResponder {
 
-    fun respond(command: TranslationCommand, mode: TranslationMode): List<TranslationResponse> =
-        when (command) {
-            is MediaChunk -> receiving(command, mode)
-            is CommitCommand -> completed(command, mode)
-        }
+    fun respond(command: TranslationCommand, mode: TranslationMode): List<TranslationResponse> = when (command) {
+        is MediaChunk -> receiving(command, mode)
+        is CommitCommand -> completed(command, mode)
+    }
 
     private fun receiving(chunk: MediaChunk, mode: TranslationMode): List<TranslationResponse> {
         val words = wordsOf(mode)
@@ -84,18 +83,16 @@ class MockTranslationResponder {
         )
     }
 
-    private fun ack(requestId: UUID, status: TranslationStatus, sequence: Int) =
-        TranslationResponse(
-            type = "ACK",
-            requestId = requestId,
-            data = AckData(status, sequence, duplicate = false),
-        )
+    private fun ack(requestId: UUID, status: TranslationStatus, sequence: Int) = TranslationResponse(
+        type = "ACK",
+        requestId = requestId,
+        data = AckData(status, sequence, duplicate = false),
+    )
 
-    private fun wordsOf(mode: TranslationMode): List<String> =
-        when (mode) {
-            TranslationMode.SPEECH_TO_TEXT -> SPEECH_WORDS
-            TranslationMode.SIGN_TO_SPEECH -> SIGN_WORDS
-        }
+    private fun wordsOf(mode: TranslationMode): List<String> = when (mode) {
+        TranslationMode.SPEECH_TO_TEXT -> SPEECH_WORDS
+        TranslationMode.SIGN_TO_SPEECH -> SIGN_WORDS
+    }
 
     private companion object {
         const val PARTIAL_CONFIDENCE = 0.82

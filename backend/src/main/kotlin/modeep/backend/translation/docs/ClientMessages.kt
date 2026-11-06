@@ -22,7 +22,7 @@ data class AudioChunkMessage(
     val type: String,
     @Schema(
         description = "한 문장의 변환 요청 전체를 식별하는 UUID. 청크와 COMMIT이 같은 값을 쓴다",
-        example = "550e8400-e29b-41d4-a716-446655440000"
+        example = "550e8400-e29b-41d4-a716-446655440000",
     )
     val requestId: UUID,
     @Schema(description = "청크 순번. 1부터 1씩 증가한다", example = "1", minimum = "1")
@@ -38,7 +38,7 @@ data class VideoChunkMessage(
     val type: String,
     @Schema(
         description = "한 문장의 변환 요청 전체를 식별하는 UUID. 청크와 COMMIT이 같은 값을 쓴다",
-        example = "550e8400-e29b-41d4-a716-446655440000"
+        example = "550e8400-e29b-41d4-a716-446655440000",
     )
     val requestId: UUID,
     @Schema(description = "청크 순번. 1부터 1씩 증가한다", example = "1", minimum = "1")

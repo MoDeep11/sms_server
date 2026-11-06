@@ -1,8 +1,8 @@
 package modeep.backend.translation
 
-import io.mockk.every
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import io.mockk.every
 import io.mockk.mockk
 import modeep.backend.shared.ChunkSaveResult
 import modeep.backend.sign.SignFrameService
@@ -28,11 +28,11 @@ import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.WebSocket
 import java.net.http.WebSocketHandshakeException
+import java.nio.ByteBuffer
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
@@ -41,9 +41,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
-import kotlin.test.assertNull
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Runs real HTTP Upgrade and WebSocket frames against embedded Tomcat without external services. */
 class TranslationWebSocketIntegrationTests {
@@ -61,12 +61,20 @@ class TranslationWebSocketIntegrationTests {
     // @Configuration을 붙이지 않는다: 애플리케이션 전체를 띄우는 테스트의 컴포넌트 스캔에 잡히지 않게 하려는 것.
     // application.register()로 직접 등록하므로 @Bean·@Import·@EnableWebMvc는 그대로 처리된다.
     @EnableWebMvc
-    @Import(TranslationWebSocketConfig::class, TranslationStompController::class,
-        TranslationService::class, TranslationCommandDecoder::class, MockTranslationResponder::class)
+    @Import(
+        TranslationWebSocketConfig::class,
+        TranslationStompController::class,
+        TranslationService::class,
+        TranslationCommandDecoder::class,
+        MockTranslationResponder::class,
+    )
     class TestConfig {
         @Bean fun objectMapper(): ObjectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+
         @Bean fun meterRegistry(): MeterRegistry = SimpleMeterRegistry()
+
         @Bean fun speechAudioService(): SpeechAudioService = mockk { every { save(any(), any()) } returns ChunkSaveResult(false, 1) }
+
         @Bean fun signFrameService(): SignFrameService = mockk { every { save(any()) } returns ChunkSaveResult(false, 1) }
     }
 
@@ -103,7 +111,9 @@ class TranslationWebSocketIntegrationTests {
         val closes = LinkedBlockingQueue<Int>()
         private val fragments = StringBuilder()
         private val binaryFragments = ByteArrayOutputStream()
-        override fun onOpen(webSocket: WebSocket) { webSocket.request(1) }
+        override fun onOpen(webSocket: WebSocket) {
+            webSocket.request(1)
+        }
         override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*> {
             fragments.append(data)
             var end = fragments.indexOf("\u0000")
@@ -133,15 +143,14 @@ class TranslationWebSocketIntegrationTests {
         }
     }
 
-    private fun connect(listener: Listener, query: String = "mode=SPEECH_TO_TEXT"): WebSocket =
-        client.newWebSocketBuilder().subprotocols("v12.stomp").buildAsync(URI.create("$endpoint?$query"), listener)
-            .get(5, TimeUnit.SECONDS).also { socket ->
-                sockets.add(socket)
-                socket.sendText("CONNECT\naccept-version:1.2\nhost:localhost\nheart-beat:0,0\n\n\u0000", true).join()
-                assertTrue(nextFrame(listener).startsWith("CONNECTED\n"))
-                socket.sendText("SUBSCRIBE\nid:responses\ndestination:/user/queue/translations\nack:auto\n\n\u0000", true).join()
-                send(socket, "{}", "/app/translations/ready")
-            }
+    private fun connect(listener: Listener, query: String = "mode=SPEECH_TO_TEXT"): WebSocket = client.newWebSocketBuilder().subprotocols("v12.stomp").buildAsync(URI.create("$endpoint?$query"), listener)
+        .get(5, TimeUnit.SECONDS).also { socket ->
+            sockets.add(socket)
+            socket.sendText("CONNECT\naccept-version:1.2\nhost:localhost\nheart-beat:0,0\n\n\u0000", true).join()
+            assertTrue(nextFrame(listener).startsWith("CONNECTED\n"))
+            socket.sendText("SUBSCRIBE\nid:responses\ndestination:/user/queue/translations\nack:auto\n\n\u0000", true).join()
+            send(socket, "{}", "/app/translations/ready")
+        }
 
     private fun nextFrame(listener: Listener): String = assertNotNull(listener.messages.poll(5, TimeUnit.SECONDS))
 
@@ -152,8 +161,7 @@ class TranslationWebSocketIntegrationTests {
         return mapper.readTree(frame.substringAfter("\n\n"))
     }
 
-    private fun frame(json: String, destination: String = "/app/translations"): String =
-        "SEND\ndestination:$destination\ncontent-type:application/json\ncontent-length:${json.toByteArray().size}\n\n$json\u0000"
+    private fun frame(json: String, destination: String = "/app/translations"): String = "SEND\ndestination:$destination\ncontent-type:application/json\ncontent-length:${json.toByteArray().size}\n\n$json\u0000"
 
     private fun send(socket: WebSocket, json: String, destination: String = "/app/translations") {
         socket.sendText(frame(json, destination), true).join()
@@ -188,9 +196,11 @@ class TranslationWebSocketIntegrationTests {
 
     @Test
     fun `invalid or duplicate handshake parameters return HTTP 400`() {
-        listOf("mode=UNKNOWN",
+        listOf(
+            "mode=UNKNOWN",
             "locale=ko",
-            "mode=SPEECH_TO_TEXT&mode=SIGN_TO_SPEECH").forEach { query ->
+            "mode=SPEECH_TO_TEXT&mode=SIGN_TO_SPEECH",
+        ).forEach { query ->
             val error = assertFailsWith<CompletionException> {
                 client.newWebSocketBuilder().buildAsync(URI.create("$endpoint?$query"), Listener()).join()
             }

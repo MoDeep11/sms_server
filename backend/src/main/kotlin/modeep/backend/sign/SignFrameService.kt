@@ -36,23 +36,28 @@ class SignFrameService(
                 ),
             )
         val duplicate = batches.existsBySignTranslationAndSequence(translation, batch.sequence)
-        if (!duplicate) batches.save(
-            SignFrameEntity(
-                signTranslation = translation,
-                sequence = batch.sequence,
-                encoding = batch.encoding,
-                width = batch.width,
-                height = batch.height,
-                frameData = SignFramePacking.pack(batch.frames),
-            ),
-        )
+        if (!duplicate) {
+            batches.save(
+                SignFrameEntity(
+                    signTranslation = translation,
+                    sequence = batch.sequence,
+                    encoding = batch.encoding,
+                    width = batch.width,
+                    height = batch.height,
+                    frameData = SignFramePacking.pack(batch.frames),
+                ),
+            )
+        }
         return ChunkSaveResult(duplicate, lastContiguousSequence(translation))
     }
 
     /** 1부터 빠짐없이 저장된 마지막 순번. 1이 없으면 0이다. */
-    private fun lastContiguousSequence(translation: SignTranslationEntity): Int =
-        if (batches.existsBySignTranslationAndSequence(translation, 1)) batches.findContiguousEnd(translation)
-            ?: 0 else 0
+    private fun lastContiguousSequence(translation: SignTranslationEntity): Int = if (batches.existsBySignTranslationAndSequence(translation, 1)) {
+        batches.findContiguousEnd(translation)
+            ?: 0
+    } else {
+        0
+    }
 
     /**
      * 1..lastSequence 중 저장되지 않은 번호를 최대 20개 돌려준다.
