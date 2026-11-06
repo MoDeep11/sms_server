@@ -155,7 +155,7 @@ class TranslationDocsController {
     @Tag(name = SERVER_TAG)
     @Operation(
         summary = "FALLBACK",
-        description = "최종 신뢰도가 `threshold`(0.6) 미만이면 FINAL 대신 온다. 서버 오류가 아니며 사용자에게 `message`를 보여 주고 다시 시도하게 한다.",
+        description = "최종 신뢰도가 기준값 미만이거나(LOW_CONFIDENCE) 입력 품질이 나쁘면(POOR_INPUT_QUALITY) FINAL 대신 온다. 서버 오류가 아니며 사용자에게 `message`를 보여 주고 다시 시도하게 한다.",
     )
     fun fallbackMessage(): FallbackMessage = TranslationDocsExamples.fallback
 

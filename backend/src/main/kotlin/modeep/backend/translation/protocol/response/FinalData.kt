@@ -20,8 +20,8 @@ data class FinalData(
 data class FinalResult(
     @Schema(description = "확정된 최종 텍스트", example = "안녕하세요 오늘 날씨가 정말 좋네요.")
     val text: String,
-    @Schema(description = "최종 신뢰도 0.0..1.0", example = "0.95", minimum = "0", maximum = "1")
-    override val confidence: Double,
+    @Schema(description = "최종 신뢰도 0.0..1.0. 모델이 제공하지 않으면 null", example = "0.95", minimum = "0", maximum = "1", nullable = true)
+    override val confidence: Double?,
     @Schema(description = "수어→음성 모드에서만 포함되는 음성 정보. 음성→텍스트 모드에서는 필드가 없다")
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val speech: SpeechResult? = null,

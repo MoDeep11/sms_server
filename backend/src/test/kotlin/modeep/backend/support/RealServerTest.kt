@@ -53,7 +53,7 @@ abstract class RealServerTest(private val reportName: String, title: String) {
         postgres.close()
     }
 
-    /** 테스트 서버 공통 설정. 저장 경로를 재는 테스트라 mock 응답을 끈다. */
+    /** 테스트 서버 공통 설정. 저장 경로를 재는 테스트라 mock 응답과 AI 연동을 끈다. */
     protected fun serverArgs(redisPort: Int = 6379) = listOf(
         "--spring.datasource.url=${postgres.jdbcUrl}",
         "--spring.datasource.username=${postgres.username}",
@@ -65,6 +65,8 @@ abstract class RealServerTest(private val reportName: String, title: String) {
         "--spring.data.redis.password=",
         "--spring.grpc.server.port=0",
         "--translation.mock.enabled=false",
+        // 저장 경로만 재므로 AI 서버로 넘기지 않는다.
+        "--translation.ai.enabled=false",
     )
 
     protected fun startServer(): ConfigurableApplicationContext = SpringApplicationBuilder(BackendApplication::class.java).run(*(listOf("--server.port=0") + serverArgs()).toTypedArray())

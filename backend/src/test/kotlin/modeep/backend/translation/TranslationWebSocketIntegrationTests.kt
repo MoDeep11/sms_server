@@ -8,6 +8,7 @@ import modeep.backend.shared.ChunkSaveResult
 import modeep.backend.sign.SignFrameService
 import modeep.backend.speech.SpeechAudioService
 import modeep.backend.translation.protocol.TranslationCommandDecoder
+import modeep.backend.translation.transport.TranslationSessionSender
 import modeep.backend.translation.transport.TranslationStompController
 import modeep.backend.translation.transport.TranslationWebSocketConfig
 import org.apache.catalina.startup.Tomcat
@@ -64,6 +65,7 @@ class TranslationWebSocketIntegrationTests {
     @Import(
         TranslationWebSocketConfig::class,
         TranslationStompController::class,
+        TranslationSessionSender::class,
         TranslationService::class,
         TranslationCommandDecoder::class,
         MockTranslationResponder::class,

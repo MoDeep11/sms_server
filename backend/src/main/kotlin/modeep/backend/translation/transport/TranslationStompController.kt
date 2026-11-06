@@ -14,15 +14,13 @@ import org.springframework.messaging.Message
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler
 import org.springframework.messaging.handler.annotation.MessageMapping
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor
-import org.springframework.messaging.simp.SimpMessageType
-import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.messaging.simp.annotation.SendToUser
 import org.springframework.stereotype.Controller
 
 @Controller
 class TranslationStompController(
     private val service: TranslationService,
-    private val messagingTemplate: SimpMessagingTemplate,
+    private val sender: TranslationSessionSender,
     private val meters: MeterRegistry,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -60,21 +58,9 @@ class TranslationStompController(
             service.receive(
                 json = message.payload.toString(Charsets.UTF_8),
                 mode = translationMode(headers),
-            ).forEach { response -> meters.timed(Stage.ACK_SEND) { sendToSession(sessionId, response) } }
+                sessionId = sessionId,
+            ).forEach { response -> meters.timed(Stage.ACK_SEND) { sender.send(sessionId, response) } }
         }
-    }
-
-    /** `@SendToUser(broadcast = false)`와 같이 sessionId로 지정한 연결에만 전달한다. */
-    private fun sendToSession(sessionId: String, response: TranslationResponse) {
-        val accessor = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE)
-        accessor.sessionId = sessionId
-        accessor.setLeaveMutable(true)
-        messagingTemplate.convertAndSendToUser(
-            sessionId,
-            "/queue/translations",
-            response,
-            accessor.messageHeaders,
-        )
     }
 
     /**
