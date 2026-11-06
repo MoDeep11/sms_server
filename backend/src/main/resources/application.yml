@@ -17,6 +17,15 @@ spring:
       connect-timeout: 1s
       timeout: 1s
 
+  grpc:
+    client:
+      channel:
+        ai:
+          # AI 서버(grpc_main.py)의 송수신 한도와 같은 8 MiB
+          inbound:
+            message:
+              max-size: 8MB
+
 server:
   port: ${SERVER_PORT:8080}
 
@@ -26,6 +35,9 @@ translation:
   storage:
     # 저장된 번역 입력의 보존 기간(시간)
     retention-hours: ${TRANSLATION_STORAGE_RETENTION_HOURS:24}
+  ai:
+    # COMMIT 이후 AI 응답을 기다리는 최대 시간. 지나면 RPC를 cancel하고 PROCESSING_TIMEOUT으로 처리한다.
+    processing-timeout: ${TRANSLATION_AI_PROCESSING_TIMEOUT:10s}
 
 logging:
   level:

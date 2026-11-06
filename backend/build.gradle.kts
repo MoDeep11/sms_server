@@ -53,6 +53,9 @@ dependencies {
     // grpc
     implementation("org.springframework.boot:spring-boot-starter-grpc-client")
     implementation("org.springframework.boot:spring-boot-starter-grpc-server")
+    implementation("io.grpc:grpc-protobuf")
+    implementation("io.grpc:grpc-stub")
+    implementation("com.google.protobuf:protobuf-java")
 
     // openapi 문서 (springdoc)
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0")
