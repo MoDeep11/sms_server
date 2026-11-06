@@ -38,6 +38,11 @@ translation:
   ai:
     # COMMIT 이후 AI 응답을 기다리는 최대 시간. 지나면 RPC를 cancel하고 PROCESSING_TIMEOUT으로 처리한다.
     processing-timeout: ${TRANSLATION_AI_PROCESSING_TIMEOUT:10s}
+  speech:
+    # FINAL의 speech.audioUrl 앞부분. FE가 접근하는 이 서버의 공개 주소다.
+    public-base-url: ${TRANSLATION_SPEECH_PUBLIC_BASE_URL:http://localhost:8080}
+    # 합성 음성을 Redis에 두는 시간. FE는 FINAL을 받은 즉시 받아 간다.
+    ttl: ${TRANSLATION_SPEECH_TTL:10m}
 
 logging:
   level:
