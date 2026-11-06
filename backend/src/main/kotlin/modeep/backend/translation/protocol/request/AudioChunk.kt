@@ -26,7 +26,7 @@ data class AudioInput(
     val durationMs: Int,
     @Schema(
         description = "Base64로 인코딩한 음성 바이트. 비어 있으면 안 된다. " +
-                "PCM_S16LE는 길이가 2 x channels의 배수여야 한다",
+            "PCM_S16LE는 길이가 2 x channels의 배수여야 한다",
         example = "AAA=",
     )
     val contentBase64: String,

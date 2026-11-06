@@ -242,8 +242,7 @@ class NetworkInterruptionTests : RealServerTest("network-interruption", "와이�
     }
 
     /** Client.send가 만드는 STOMP SEND 프레임의 바이트 수 (ASCII라 글자 수 = 바이트 수). */
-    private fun chunkFrameBytes(json: String) =
-        "SEND\ndestination:/app/translations\ncontent-type:application/json\ncontent-length:${json.length}\n\n$json\u0000".length.toLong()
+    private fun chunkFrameBytes(json: String) = "SEND\ndestination:/app/translations\ncontent-type:application/json\ncontent-length:${json.length}\n\n$json\u0000".length.toLong()
 
     /** Client.send는 16KB씩 잘라 WebSocket 메시지로 보낸다. 클라이언트 프레임 헤더 = 2 + 확장 길이 + 마스크 4바이트. */
     private fun webSocketWireBytes(stompBytes: Long): Long {
@@ -262,16 +261,18 @@ class NetworkInterruptionTests : RealServerTest("network-interruption", "와이�
     }
 
     /** 저장된 청크 중 내용이 원본과 똑같은 것의 개수. */
-    private fun countStoredEqualTo(requestId: UUID, audio: ByteArray): Int =
-        postgres.connect().use { connection ->
-            connection.prepareStatement(
-                "select count(*) from speech_audio_chunk c join speech_translation t on t.id = c.speech_translation_id " +
-                    "where t.request_id = '$requestId' and c.audio_data = ?",
-            ).use { statement ->
-                statement.setBytes(1, audio)
-                statement.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+    private fun countStoredEqualTo(requestId: UUID, audio: ByteArray): Int = postgres.connect().use { connection ->
+        connection.prepareStatement(
+            "select count(*) from speech_audio_chunk c join speech_translation t on t.id = c.speech_translation_id " +
+                "where t.request_id = '$requestId' and c.audio_data = ?",
+        ).use { statement ->
+            statement.setBytes(1, audio)
+            statement.executeQuery().use { rs ->
+                rs.next()
+                rs.getInt(1)
             }
         }
+    }
 
     /**
      * 와이파이 구간을 흉내 내는 TCP 프록시.

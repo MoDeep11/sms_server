@@ -24,42 +24,37 @@ class TranslationHandshakeInterceptor : HandshakeInterceptor {
         response: ServerHttpResponse,
         wsHandler: WebSocketHandler,
         attributes: MutableMap<String, Any>,
-    ): Boolean {
+    ): Boolean = try {
+        val params =
+            UriComponentsBuilder
+                .fromUri(request.uri)
+                .build()
+                .queryParams
 
-        return try {
-            val params =
-                UriComponentsBuilder
-                    .fromUri(request.uri)
-                    .build()
-                    .queryParams
-
-            fun requiredSingle(name: String): String =
-                params[name]
-                    ?.singleOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalArgumentException(
-                        "Missing query parameter: $name",
-                    )
-
-            val mode =
-                TranslationMode.valueOf(
-                    requiredSingle("mode"),
-                )
-
-            attributes[ATTR_TRANSLATION_MODE] = mode
-
-            true
-        } catch (exception: IllegalArgumentException) {
-
-            log.debug(
-                "Rejected translation WebSocket handshake: {}",
-                exception.message,
+        fun requiredSingle(name: String): String = params[name]
+            ?.singleOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException(
+                "Missing query parameter: $name",
             )
 
-            response.setStatusCode(HttpStatus.BAD_REQUEST)
+        val mode =
+            TranslationMode.valueOf(
+                requiredSingle("mode"),
+            )
 
-            false
-        }
+        attributes[ATTR_TRANSLATION_MODE] = mode
+
+        true
+    } catch (exception: IllegalArgumentException) {
+        log.debug(
+            "Rejected translation WebSocket handshake: {}",
+            exception.message,
+        )
+
+        response.setStatusCode(HttpStatus.BAD_REQUEST)
+
+        false
     }
 
     override fun afterHandshake(

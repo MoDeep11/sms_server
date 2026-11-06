@@ -48,12 +48,10 @@ class AiGrpcMock(private val processingDelayMs: Long = 0) : AutoCloseable {
     val port: Int get() = server.port
 
     /** [port]로 붙는 클라이언트 채널. 프록시를 끼우려면 다른 포트를 넘긴다. */
-    fun channel(port: Int = this.port): ManagedChannel =
-        ManagedChannelBuilder.forAddress("127.0.0.1", port).usePlaintext().maxInboundMessageSize(MAX_MESSAGE_BYTES).build()
+    fun channel(port: Int = this.port): ManagedChannel = ManagedChannelBuilder.forAddress("127.0.0.1", port).usePlaintext().maxInboundMessageSize(MAX_MESSAGE_BYTES).build()
 
     /** unary 호출 하나. 응답을 받을 때까지 막힌다. */
-    fun send(channel: ManagedChannel, payload: ByteArray): ByteArray =
-        ClientCalls.blockingUnaryCall(channel, METHOD, CallOptions.DEFAULT, payload)
+    fun send(channel: ManagedChannel, payload: ByteArray): ByteArray = ClientCalls.blockingUnaryCall(channel, METHOD, CallOptions.DEFAULT, payload)
 
     override fun close() {
         server.shutdownNow().awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)
@@ -76,7 +74,6 @@ class AiGrpcMock(private val processingDelayMs: Long = 0) : AutoCloseable {
             .build()
 
         /** 앞 8바이트에 [id]를 넣은 [size]바이트 요청. */
-        fun payload(id: Long, size: Int, filler: ByteArray): ByteArray =
-            ByteBuffer.allocate(size).putLong(id).put(filler, 0, size - Long.SIZE_BYTES).array()
+        fun payload(id: Long, size: Int, filler: ByteArray): ByteArray = ByteBuffer.allocate(size).putLong(id).put(filler, 0, size - Long.SIZE_BYTES).array()
     }
 }

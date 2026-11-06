@@ -51,10 +51,9 @@ class StorageComparisonTests : RealServerTest("storage-comparison", "어디에 �
         var bytesPerChunk: Long = 0
     }
 
-    private fun extraArgs(strategy: Strategy) =
-        listOfNotNull(strategy.storageType?.let { "--translation.storage.type=$it" }) +
-            // 저장소가 죽었을 때 요청 스레드가 기본 30초씩 멈추지 않도록 Redis(1초)와 같은 1초로 맞춘다
-            "--spring.datasource.hikari.connection-timeout=1000"
+    private fun extraArgs(strategy: Strategy) = listOfNotNull(strategy.storageType?.let { "--translation.storage.type=$it" }) +
+        // 저장소가 죽었을 때 요청 스레드가 기본 30초씩 멈추지 않도록 Redis(1초)와 같은 1초로 맞춘다
+        "--spring.datasource.hikari.connection-timeout=1000"
 
     @Test
     fun `1 저장소별 ACK 지연과 장애 시 ACK한 청크 유실`() {
@@ -84,12 +83,17 @@ class StorageComparisonTests : RealServerTest("storage-comparison", "어디에 �
                 }
 
                 // 3) 저장소 kill -9 → 같은 데이터 디렉터리로 재시작 (메모리는 저장소 = 애플리케이션이라 2와 같다)
-                if (strategy.key != "memory") repeat(rounds) {
-                    result.storeCrash += crashRound(
-                        app,
-                        crash = { if (redis != null) redis.kill() else postgres.kill() },
-                        recover = { if (redis != null) redis.start() else postgres.start(); app },
-                    )
+                if (strategy.key != "memory") {
+                    repeat(rounds) {
+                        result.storeCrash += crashRound(
+                            app,
+                            crash = { if (redis != null) redis.kill() else postgres.kill() },
+                            recover = {
+                                if (redis != null) redis.start() else postgres.start()
+                                app
+                            },
+                        )
+                    }
                 }
             } finally {
                 app.close()
@@ -103,7 +107,13 @@ class StorageComparisonTests : RealServerTest("storage-comparison", "어디에 �
         report.appendLine("| 저장소 | p50 | p95 | p99 | 청크(음성 1초)당 사용량 |")
         report.appendLine("| --- | ---: | ---: | ---: | ---: |")
         results.forEach { r ->
-            val unit = if (r.strategy.redisArgs != null) "RAM" else if (r.strategy.key == "postgres") "디스크" else "JVM 힙(측정 안 함)"
+            val unit = if (r.strategy.redisArgs != null) {
+                "RAM"
+            } else if (r.strategy.key == "postgres") {
+                "디스크"
+            } else {
+                "JVM 힙(측정 안 함)"
+            }
             val usage = if (r.strategy.key == "memory") "≈ 32,000 bytes (힙)" else "${"%,d".format(r.bytesPerChunk)} bytes ($unit)"
             report.appendLine(
                 "| ${r.strategy.label} | ${"%.1f".format(p(r.latencies, 50))}ms | ${"%.1f".format(p(r.latencies, 95))}ms | " +

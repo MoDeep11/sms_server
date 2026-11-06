@@ -7,7 +7,6 @@ import modeep.backend.translation.protocol.response.FinalData
 import modeep.backend.translation.protocol.response.PartialData
 import modeep.backend.translation.protocol.response.ReadyData
 import modeep.backend.translation.protocol.response.TranslationError
-import modeep.backend.translation.protocol.response.TranslationResponse
 import java.util.*
 
 /*
@@ -86,7 +85,7 @@ data class ErrorMessage(
     @Schema(
         description = "요청의 requestId. JSON에서 읽지 못한 경우 필드가 없다",
         example = "550e8400-e29b-41d4-a716-446655440000",
-        nullable = true
+        nullable = true,
     )
     val requestId: UUID?,
     @Schema(description = "항상 false", example = "false")

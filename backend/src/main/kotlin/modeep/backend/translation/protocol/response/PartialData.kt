@@ -25,7 +25,7 @@ data class PartialResult(
     @Schema(description = "현재까지 인식한 임시 텍스트. 이후 입력에 따라 바뀔 수 있다", example = "안녕하세요 오늘")
     val partialText: String,
     @Schema(description = "인식 신뢰도 0.0..1.0", example = "0.82", minimum = "0", maximum = "1")
-    override val confidence: Double,
+    override val confidence: Double?,
     @Schema(description = "항상 false. 확정 텍스트는 FINAL로 온다", example = "false")
     val isFinal: Boolean = false,
 ) : RecognizedText()

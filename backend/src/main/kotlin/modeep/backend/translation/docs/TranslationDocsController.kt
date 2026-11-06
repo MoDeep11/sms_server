@@ -5,7 +5,11 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.MediaType
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
 
 private const val CLIENT_TAG = "웹소켓 · 클라이언트 → 서버"
 private const val SERVER_TAG = "웹소켓 · 서버 → 클라이언트"
@@ -105,7 +109,7 @@ class TranslationDocsController {
     )
     @ApiResponse(
         responseCode = "200",
-        description = "서버는 `ACK`(PROCESSING) → `FINAL` 또는 `FALLBACK` 순서로 보낸다 (아래는 `ACK`)"
+        description = "서버는 `ACK`(PROCESSING) → `FINAL` 또는 `FALLBACK` 순서로 보낸다 (아래는 `ACK`)",
     )
     fun commit(@RequestBody body: CommitMessage): AckMessage = TranslationDocsExamples.commitAck
 
@@ -151,7 +155,7 @@ class TranslationDocsController {
     @Tag(name = SERVER_TAG)
     @Operation(
         summary = "FALLBACK",
-        description = "최종 신뢰도가 `threshold`(0.6) 미만이면 FINAL 대신 온다. 서버 오류가 아니며 사용자에게 `message`를 보여 주고 다시 시도하게 한다.",
+        description = "최종 신뢰도가 기준값 미만이거나(LOW_CONFIDENCE) 입력 품질이 나쁘면(POOR_INPUT_QUALITY) FINAL 대신 온다. 서버 오류가 아니며 사용자에게 `message`를 보여 주고 다시 시도하게 한다.",
     )
     fun fallbackMessage(): FallbackMessage = TranslationDocsExamples.fallback
 

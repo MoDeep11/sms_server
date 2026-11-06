@@ -35,13 +35,13 @@ class TranslationServiceTests {
     private val parser = TranslationService(decoder, speechAudio, signFrames)
     private val requestId = UUID.fromString(REQUEST_ID)
 
-    private fun speech(json: String) = parser.receive(json, TranslationMode.SPEECH_TO_TEXT).single()
+    private fun speech(json: String) = parser.receive(json, TranslationMode.SPEECH_TO_TEXT, SESSION_ID).single()
 
     @Test
     fun `저장에 성공하면 ACK, 이미 있던 청크면 duplicate ACK를 보낸다`() {
         every { speechAudio.save(any(), any()) } returnsMany listOf(
             ChunkSaveResult(false, 1),
-            ChunkSaveResult(true, 1)
+            ChunkSaveResult(true, 1),
         )
 
         val first = speech(audioJson(1))
@@ -82,10 +82,42 @@ class TranslationServiceTests {
     }
 
     @Test
+    fun `AI가 붙어 있으면 새로 저장된 청크만 넘기고 COMMIT 응답은 AI 연결이 정한다`() {
+        val ai = mockk<TranslationAiBridge>(relaxed = true)
+        val connected = TranslationService(decoder, speechAudio, signFrames, ai = ai)
+        every { speechAudio.save(any(), any()) } returnsMany listOf(ChunkSaveResult(false, 1), ChunkSaveResult(true, 1))
+        every { speechAudio.commit(requestId, 1) } returns emptyList()
+        every { ai.committed(SESSION_ID, any(), any()) } returns null
+
+        connected.receive(audioJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
+        connected.receive(audioJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
+        val commit = connected.receive(commitJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
+
+        verify(exactly = 1) { ai.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, any()) }
+        verify { ai.committed(SESSION_ID, match { it.input.lastSequence == 1 }, match { it.type == "ACK" }) }
+        assertEquals(emptyList(), commit)
+    }
+
+    @Test
+    fun `저장에 실패한 청크와 누락이 있는 COMMIT은 AI로 넘기지 않는다`() {
+        val ai = mockk<TranslationAiBridge>(relaxed = true)
+        val connected = TranslationService(decoder, speechAudio, signFrames, ai = ai)
+        every { speechAudio.save(any(), any()) } throws QueryTimeoutException("db timeout")
+        every { speechAudio.commit(requestId, 2) } returns listOf(2)
+
+        connected.receive(audioJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
+        val gap = connected.receive(commitJson(2), TranslationMode.SPEECH_TO_TEXT, SESSION_ID).single()
+
+        assertEquals("SEQUENCE_GAP", gap.error?.code)
+        verify(exactly = 0) { ai.chunkStored(any(), any(), any()) }
+        verify(exactly = 0) { ai.committed(any(), any(), any()) }
+    }
+
+    @Test
     fun `수어 모드의 COMMIT은 수어 저장소만 확인한다`() {
         every { signFrames.commit(requestId, 1) } returns emptyList()
 
-        val ack = parser.receive(commitJson(), TranslationMode.SIGN_TO_SPEECH).single()
+        val ack = parser.receive(commitJson(), TranslationMode.SIGN_TO_SPEECH, SESSION_ID).single()
 
         assertEquals(AckData(TranslationStatus.PROCESSING, 1, duplicate = false), ack.data)
         verify(exactly = 0) { speechAudio.commit(any(), any()) }
@@ -95,11 +127,11 @@ class TranslationServiceTests {
     fun `수어 프레임 묶음은 저장에 성공한 뒤 ACK, 실패하면 재시도 가능한 오류를 보낸다`() {
         every { signFrames.save(any()) } returns ChunkSaveResult(
             false,
-            1
+            1,
         ) andThenThrows QueryTimeoutException("db timeout")
 
-        val ack = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH).single()
-        val failed = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH).single()
+        val ack = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH, SESSION_ID).single()
+        val failed = parser.receive(videoJson(), TranslationMode.SIGN_TO_SPEECH, SESSION_ID).single()
 
         assertEquals(AckData(TranslationStatus.RECEIVING, 1, duplicate = false), ack.data)
         assertEquals("STORAGE_UNAVAILABLE", failed.error?.code)
@@ -118,7 +150,7 @@ class TranslationServiceTests {
 
     @Test
     fun `invalid input returns error with request id`() {
-        val error = parser.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH).single()
+        val error = parser.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH, SESSION_ID).single()
         assertEquals("MODE_INPUT_MISMATCH", error.error?.code)
         assertEquals(REQUEST_ID, error.requestId.toString())
     }
@@ -128,14 +160,14 @@ class TranslationServiceTests {
         val mocked = TranslationService(decoder, speechAudio, signFrames, MockTranslationResponder())
         val mode = TranslationMode.SPEECH_TO_TEXT
 
-        val chunk = mocked.receive(audioJson(2), mode)
+        val chunk = mocked.receive(audioJson(2), mode, SESSION_ID)
         assertEquals(listOf("ACK", "PARTIAL"), chunk.map { it.type })
         assertEquals(AckData(TranslationStatus.RECEIVING, 2, duplicate = false), chunk[0].data)
         val partial = assertIs<PartialData>(chunk[1].data)
         assertEquals(2, partial.processedSequence)
         assertEquals("안녕하세요 오늘", partial.result.partialText)
 
-        val commit = mocked.receive(commitJson(2), mode)
+        val commit = mocked.receive(commitJson(2), mode, SESSION_ID)
         assertEquals(listOf("ACK", "FINAL"), commit.map { it.type })
         assertEquals(AckData(TranslationStatus.PROCESSING, 2, duplicate = false), commit[0].data)
         val final = assertIs<FinalData>(commit[1].data)
@@ -151,10 +183,10 @@ class TranslationServiceTests {
     fun `mock은 순번이 문장 길이를 넘어도 전체 문장까지만 보내고, 수어 COMMIT에는 음성을 붙인다`() {
         val mocked = TranslationService(decoder, speechAudio, signFrames, MockTranslationResponder())
 
-        val partial = assertIs<PartialData>(mocked.receive(audioJson(99), TranslationMode.SPEECH_TO_TEXT)[1].data)
+        val partial = assertIs<PartialData>(mocked.receive(audioJson(99), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)[1].data)
         assertEquals("안녕하세요 오늘 날씨가 정말 좋네요", partial.result.partialText)
 
-        val final = assertIs<FinalData>(mocked.receive(commitJson(), TranslationMode.SIGN_TO_SPEECH)[1].data)
+        val final = assertIs<FinalData>(mocked.receive(commitJson(), TranslationMode.SIGN_TO_SPEECH, SESSION_ID)[1].data)
         assertEquals("MP3", final.result.speech?.encoding)
         assertEquals("https://example.com/mock/audio/$REQUEST_ID.mp3", final.result.speech?.audioUrl)
     }
@@ -163,7 +195,7 @@ class TranslationServiceTests {
     fun `mock이 켜져 있어도 잘못된 요청은 검증 오류를 보낸다`() {
         val mocked = TranslationService(decoder, speechAudio, signFrames, MockTranslationResponder())
 
-        val error = mocked.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH).single()
+        val error = mocked.receive(audioJson(), TranslationMode.SIGN_TO_SPEECH, SESSION_ID).single()
         assertEquals("MODE_INPUT_MISMATCH", error.error?.code)
     }
 
@@ -189,9 +221,12 @@ class TranslationServiceTests {
         assertEquals(true, command.input.nonManualFeaturesEnabled)
         assertEquals(1, command.input.frames.size)
         listOf(video.replace(base64, "/9j/2Q=="), video.replace("\"width\":2", "\"width\":3")).forEach { invalid ->
-            assertEquals("INVALID_MEDIA", assertFailsWith<TranslationProtocolException> {
-                decoder.decode(invalid, TranslationMode.SIGN_TO_SPEECH)
-            }.code)
+            assertEquals(
+                "INVALID_MEDIA",
+                assertFailsWith<TranslationProtocolException> {
+                    decoder.decode(invalid, TranslationMode.SIGN_TO_SPEECH)
+                }.code,
+            )
         }
     }
 

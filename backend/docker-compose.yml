@@ -20,7 +20,10 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    # .env의 REDIS_PASSWORD를 백엔드와 같이 쓴다. 비어 있으면 비밀번호 없이 뜬다.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-}"]
+    environment:
+      REDISCLI_AUTH: "${REDIS_PASSWORD:-}"
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:

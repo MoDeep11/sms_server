@@ -5,7 +5,7 @@ plugins {
     id("org.springframework.boot") version "4.1.1"
     id("io.spring.dependency-management") version "1.1.7"
     id("com.google.protobuf") version "0.9.6"
-    id("org.jlleitschuh.gradle.ktlint") version "12.1.0"
+    id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
 }
 
 group = "modeep"
@@ -53,6 +53,9 @@ dependencies {
     // grpc
     implementation("org.springframework.boot:spring-boot-starter-grpc-client")
     implementation("org.springframework.boot:spring-boot-starter-grpc-server")
+    implementation("io.grpc:grpc-protobuf")
+    implementation("io.grpc:grpc-stub")
+    implementation("com.google.protobuf:protobuf-java")
 
     // openapi 문서 (springdoc)
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0")

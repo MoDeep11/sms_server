@@ -20,4 +20,3 @@ class SignFrame(
     val capturedAt: Instant,
     val jpeg: ByteArray,
 )
-

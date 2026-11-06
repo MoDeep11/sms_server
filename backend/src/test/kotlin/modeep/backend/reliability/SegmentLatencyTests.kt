@@ -81,9 +81,8 @@ class SegmentLatencyTests : RealServerTest("segment-latency", "서버 구간별 
         return "| $label | ${timer.count()} | ${fmt(timer.mean(TimeUnit.MILLISECONDS))} | ${fmt(at(0.5))} | ${fmt(at(0.95))} | ${fmt(at(0.99))} |"
     }
 
-    private fun p95Of(registry: MeterRegistry, stage: String): Double =
-        registry.find(STAGE_METRIC).tag("stage", stage).timer()!!
-            .takeSnapshot().percentileValues().first { it.percentile() == 0.95 }.value(TimeUnit.MILLISECONDS)
+    private fun p95Of(registry: MeterRegistry, stage: String): Double = registry.find(STAGE_METRIC).tag("stage", stage).timer()!!
+        .takeSnapshot().percentileValues().first { it.percentile() == 0.95 }.value(TimeUnit.MILLISECONDS)
 
     @Test
     fun `1 프레임 수신부터 ACK 전송까지 서버 구간별 시간`() {

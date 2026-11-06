@@ -134,13 +134,13 @@ class TestPostgres private constructor(private val delegate: (TestPostgres) -> K
             val log = File(dir.parentFile, "${dir.name}.log")
             ProcessBuilder("chown", "postgres", dir.path).start().waitFor()
             val asPostgres = listOf("runuser", "-u", "postgres", "--")
-            val init = ProcessBuilder(asPostgres + listOf("${bin}/initdb", "-D", dir.path, "-U", "test", "--auth=trust"))
+            val init = ProcessBuilder(asPostgres + listOf("$bin/initdb", "-D", dir.path, "-U", "test", "--auth=trust"))
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start()
             check(init.waitFor() == 0) { "initdb 실패: $log" }
             File(dir, "postgresql.auto.conf").appendText("listen_addresses='127.0.0.1'\nunix_socket_directories='${dir.path}'\n")
             lateinit var service: LocalProcessService
             service = LocalProcessService({
-                asPostgres + listOf("${bin}/postgres", "-D", dir.path, "-p", service.port.toString())
+                asPostgres + listOf("$bin/postgres", "-D", dir.path, "-p", service.port.toString())
             }, log) {
                 // 기본 DB 이름을 test로 맞춘다 (처음 한 번)
                 DriverManager.getConnection("jdbc:postgresql://127.0.0.1:${service.port}/postgres", "test", "").use { c ->

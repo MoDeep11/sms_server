@@ -54,12 +54,11 @@ class SignChunkSizeTests : RealServerTest("sign-chunk-size", "수어 프레임�
 
     private fun frameDelayMs(frameIndex: Int) = (frameIndex - 1) * 1000L / fps
 
-    private fun videoChunk(requestId: UUID, sequence: Int, frameIndexes: List<Int>, startedAt: Long) =
-        """{"type":"VIDEO_CHUNK","requestId":"$requestId","sequence":$sequence,"timestamp":"${Instant.now()}",""" +
-            """"input":{"encoding":"JPEG","width":$width,"height":$height,"fps":$fps,"frames":[""" +
-            frameIndexes.joinToString(",") { index ->
-                """{"frameIndex":$index,"capturedAt":"${Instant.ofEpochMilli(startedAt + frameDelayMs(index))}","contentBase64":"${jpegs[(index - 1) % fps]}"}"""
-            } + "]}}"
+    private fun videoChunk(requestId: UUID, sequence: Int, frameIndexes: List<Int>, startedAt: Long) = """{"type":"VIDEO_CHUNK","requestId":"$requestId","sequence":$sequence,"timestamp":"${Instant.now()}",""" +
+        """"input":{"encoding":"JPEG","width":$width,"height":$height,"fps":$fps,"frames":[""" +
+        frameIndexes.joinToString(",") { index ->
+            """{"frameIndex":$index,"capturedAt":"${Instant.ofEpochMilli(startedAt + frameDelayMs(index))}","contentBase64":"${jpegs[(index - 1) % fps]}"}"""
+        } + "]}}"
 
     /** 요청 하나의 저장된 (sequence → frameCount). */
     private fun storedBatches(requestId: UUID): Map<Int, Int> {
@@ -96,7 +95,11 @@ class SignChunkSizeTests : RealServerTest("sign-chunk-size", "수어 프레임�
         report.appendLine("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
         try {
             // 워밍업: JIT·커넥션 풀·첫 INSERT 비용이 첫 측정에만 섞이지 않게 3초 분량을 먼저 보내고 버린다
-            Client(server.port, mode = "SIGN_TO_SPEECH").also { stream(it, UUID.randomUUID(), 3, 3 * fps, System.currentTimeMillis()); Thread.sleep(500); it.cut() }
+            Client(server.port, mode = "SIGN_TO_SPEECH").also {
+                stream(it, UUID.randomUUID(), 3, 3 * fps, System.currentTimeMillis())
+                Thread.sleep(500)
+                it.cut()
+            }
             for (framesPerChunk in framesPerChunkOptions) {
                 ThrottledNetwork(server.port, uplinkBitsPerSecond, oneWayDelayMs).use { network ->
                     val client = Client(network.port, mode = "SIGN_TO_SPEECH")
@@ -204,7 +207,11 @@ class SignChunkSizeTests : RealServerTest("sign-chunk-size", "수어 프레임�
         report.appendLine("| 청크당 프레임 | " + userCounts.joinToString(" | ") { "${it}명" } + " | p95 1초 이내 최대 인원 |")
         report.appendLine("| ---: | " + userCounts.joinToString(" | ") { "---:" } + " | ---: |")
         try {
-            Client(server.port, mode = "SIGN_TO_SPEECH").also { stream(it, UUID.randomUUID(), 3, 3 * fps, System.currentTimeMillis()); Thread.sleep(500); it.cut() }
+            Client(server.port, mode = "SIGN_TO_SPEECH").also {
+                stream(it, UUID.randomUUID(), 3, 3 * fps, System.currentTimeMillis())
+                Thread.sleep(500)
+                it.cut()
+            }
             for (framesPerChunk in framesPerChunkOptions) {
                 val p95s = userCounts.map { users -> loadP95(server.port, users, seconds, framesPerChunk) }
                 val capacity = userCounts.zip(p95s).filter { it.second < 1_000 }.maxOfOrNull { it.first }?.let { "${it}명" } ?: "2명 미만"

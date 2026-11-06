@@ -1,5 +1,6 @@
 package modeep.backend.translation.transport
 
+import io.micrometer.core.instrument.MeterRegistry
 import modeep.backend.shared.TranslationMode
 import modeep.backend.translation.TranslationService
 import modeep.backend.translation.metrics.Stage
@@ -8,21 +9,18 @@ import modeep.backend.translation.protocol.TranslationProtocolException
 import modeep.backend.translation.protocol.response.ReadyData
 import modeep.backend.translation.protocol.response.TranslationError
 import modeep.backend.translation.protocol.response.TranslationResponse
-import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.messaging.Message
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler
 import org.springframework.messaging.handler.annotation.MessageMapping
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor
-import org.springframework.messaging.simp.SimpMessageType
-import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.messaging.simp.annotation.SendToUser
 import org.springframework.stereotype.Controller
 
 @Controller
 class TranslationStompController(
     private val service: TranslationService,
-    private val messagingTemplate: SimpMessagingTemplate,
+    private val sender: TranslationSessionSender,
     private val meters: MeterRegistry,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -33,15 +31,13 @@ class TranslationStompController(
      */
     @MessageMapping("/translations/ready")
     @SendToUser("/queue/translations", broadcast = false)
-    fun ready(headers: SimpMessageHeaderAccessor): TranslationResponse {
-        return TranslationResponse(
-            type = "READY",
-            data = ReadyData(
-                connectionId = sessionId(headers),
-                mode = translationMode(headers),
-            ),
-        )
-    }
+    fun ready(headers: SimpMessageHeaderAccessor): TranslationResponse = TranslationResponse(
+        type = "READY",
+        data = ReadyData(
+            connectionId = sessionId(headers),
+            mode = translationMode(headers),
+        ),
+    )
 
     /**
      * Client SEND: /app/translations
@@ -62,21 +58,9 @@ class TranslationStompController(
             service.receive(
                 json = message.payload.toString(Charsets.UTF_8),
                 mode = translationMode(headers),
-            ).forEach { response -> meters.timed(Stage.ACK_SEND) { sendToSession(sessionId, response) } }
+                sessionId = sessionId,
+            ).forEach { response -> meters.timed(Stage.ACK_SEND) { sender.send(sessionId, response) } }
         }
-    }
-
-    /** `@SendToUser(broadcast = false)`와 같이 sessionId로 지정한 연결에만 전달한다. */
-    private fun sendToSession(sessionId: String, response: TranslationResponse) {
-        val accessor = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE)
-        accessor.sessionId = sessionId
-        accessor.setLeaveMutable(true)
-        messagingTemplate.convertAndSendToUser(
-            sessionId,
-            "/queue/translations",
-            response,
-            accessor.messageHeaders,
-        )
     }
 
     /**
@@ -124,12 +108,9 @@ class TranslationStompController(
         )
     }
 
-    private fun sessionId(headers: SimpMessageHeaderAccessor): String =
-        headers.sessionId
-            ?: throw IllegalStateException("STOMP sessionId가 없습니다.")
+    private fun sessionId(headers: SimpMessageHeaderAccessor): String = headers.sessionId
+        ?: throw IllegalStateException("STOMP sessionId가 없습니다.")
 
-    private fun translationMode(headers: SimpMessageHeaderAccessor): TranslationMode =
-        headers.sessionAttributes?.get(TranslationHandshakeInterceptor.ATTR_TRANSLATION_MODE) as? TranslationMode
-            ?: throw IllegalStateException("translation.mode 세션 정보가 없습니다.")
-
+    private fun translationMode(headers: SimpMessageHeaderAccessor): TranslationMode = headers.sessionAttributes?.get(TranslationHandshakeInterceptor.ATTR_TRANSLATION_MODE) as? TranslationMode
+        ?: throw IllegalStateException("translation.mode 세션 정보가 없습니다.")
 }

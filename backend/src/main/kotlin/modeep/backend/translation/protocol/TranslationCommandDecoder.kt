@@ -94,8 +94,8 @@ class TranslationCommandDecoder(
         val framesNode = input.path("frames")
         invalidUnless(
             framesNode.isArray &&
-                    !framesNode.isEmpty &&
-                    framesNode.size() <= 60,
+                !framesNode.isEmpty &&
+                framesNode.size() <= 60,
         )
 
         val width = input.integer("width", 1, 4096)
@@ -201,7 +201,7 @@ class TranslationCommandDecoder(
             value.matches(
                 Regex(
                     "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-" +
-                            "[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                        "[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
                 ),
             ),
         )
@@ -229,10 +229,10 @@ class TranslationCommandDecoder(
         try {
             require(
                 bytes.size >= 4 &&
-                        bytes[0] == 0xff.toByte() &&
-                        bytes[1] == 0xd8.toByte() &&
-                        bytes[bytes.size - 2] == 0xff.toByte() &&
-                        bytes.last() == 0xd9.toByte(),
+                    bytes[0] == 0xff.toByte() &&
+                    bytes[1] == 0xd8.toByte() &&
+                    bytes[bytes.size - 2] == 0xff.toByte() &&
+                    bytes.last() == 0xd9.toByte(),
             )
 
             MemoryCacheImageInputStream(ByteArrayInputStream(bytes)).use { stream ->
@@ -297,8 +297,7 @@ class TranslationCommandDecoder(
         }
     }
 
-    private fun JsonNode.optionalText(name: String): String? =
-        if (!has(name)) null else text(name)
+    private fun JsonNode.optionalText(name: String): String? = if (!has(name)) null else text(name)
 
     private fun JsonNode.integer(
         name: String,
@@ -313,10 +312,9 @@ class TranslationCommandDecoder(
         }
     }
 
-    private fun JsonNode.requiredObject(name: String): JsonNode =
-        path(name).also {
-            invalidUnless(it.isObject)
-        }
+    private fun JsonNode.requiredObject(name: String): JsonNode = path(name).also {
+        invalidUnless(it.isObject)
+    }
 
     private fun JsonNode.optionalBoolean(name: String, default: Boolean): Boolean {
         if (!has(name)) {

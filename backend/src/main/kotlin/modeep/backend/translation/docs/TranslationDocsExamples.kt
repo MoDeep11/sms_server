@@ -128,7 +128,7 @@ object TranslationDocsExamples {
         success = true,
         data = FallbackData(
             mode = TranslationMode.SPEECH_TO_TEXT,
-            result = FallbackResult(observedConfidence = 0.42),
+            result = FallbackResult(observedConfidence = 0.42, threshold = 0.60),
         ),
         error = null,
     )

@@ -22,11 +22,10 @@ object Stage {
     const val HANDLE_TOTAL = "handle_total"
 }
 
-fun MeterRegistry.stageTimer(stage: String): Timer =
-    Timer.builder(STAGE_METRIC)
-        .tag("stage", stage)
-        .publishPercentiles(0.5, 0.95, 0.99)
-        .register(this)
+fun MeterRegistry.stageTimer(stage: String): Timer = Timer.builder(STAGE_METRIC)
+    .tag("stage", stage)
+    .publishPercentiles(0.5, 0.95, 0.99)
+    .register(this)
 
 /** [block]이 걸린 시간을 [stage] 타이머에 기록한다. 예외가 나도 기록한다. */
 inline fun <T> MeterRegistry.timed(stage: String, block: () -> T): T {

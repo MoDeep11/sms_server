@@ -35,24 +35,29 @@ class SpeechAudioService(
                 ),
             )
         val duplicate = chunks.existsBySpeechTranslationAndSequence(translation, chunk.sequence)
-        if (!duplicate) chunks.save(
-            SpeechAudioChunkEntity(
-                speechTranslation = translation,
-                sequence = chunk.sequence,
-                audioData = audio,
-                encoding = chunk.encoding,
-                durationMs = chunk.durationMs,
-                sampleRateHz = chunk.sampleRateHz,
-                channels = chunk.channels,
-            ),
-        )
+        if (!duplicate) {
+            chunks.save(
+                SpeechAudioChunkEntity(
+                    speechTranslation = translation,
+                    sequence = chunk.sequence,
+                    audioData = audio,
+                    encoding = chunk.encoding,
+                    durationMs = chunk.durationMs,
+                    sampleRateHz = chunk.sampleRateHz,
+                    channels = chunk.channels,
+                ),
+            )
+        }
         return ChunkSaveResult(duplicate, lastContiguousSequence(translation))
     }
 
     /** 1부터 빠짐없이 저장된 마지막 순번. 1이 없으면 0이다. */
-    private fun lastContiguousSequence(translation: SpeechTranslationEntity): Int =
-        if (chunks.existsBySpeechTranslationAndSequence(translation, 1)) chunks.findContiguousEnd(translation)
-            ?: 0 else 0
+    private fun lastContiguousSequence(translation: SpeechTranslationEntity): Int = if (chunks.existsBySpeechTranslationAndSequence(translation, 1)) {
+        chunks.findContiguousEnd(translation)
+            ?: 0
+    } else {
+        0
+    }
 
     /**
      * 1..lastSequence 중 저장되지 않은 번호를 최대 20개 돌려준다.
