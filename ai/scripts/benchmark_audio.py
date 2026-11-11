@@ -56,6 +56,16 @@ def wav_pcm(wav_bytes: bytes) -> tuple[int, int, bytes]:
         return source.getframerate(), source.getnchannels(), source.readframes(source.getnframes())
 
 
+def pcm_wav(samples: np.ndarray, sample_rate: int = 16_000) -> bytes:
+    output = BytesIO()
+    with wave.open(output, "wb") as target:
+        target.setnchannels(1)
+        target.setsampwidth(2)
+        target.setframerate(sample_rate)
+        target.writeframes(np.asarray(samples, dtype="<i2").tobytes())
+    return output.getvalue()
+
+
 def read_audio_path(path: Path) -> bytes:
     """Normalize a benchmark WAV file to an in-memory WAV accepted by recognize."""
     data = path.read_bytes()
@@ -92,6 +102,16 @@ def summary(values: list[float]) -> dict:
     return {"mean": statistics.fmean(values), "p50": percentile(values, 0.5), "p95": percentile(values, 0.95)} if values else {}
 
 
+def category_errors(records: list[dict]) -> dict:
+    return {
+        category: {
+            "cer": statistics.fmean(record["cer"] for record in records if record["category"] == category),
+            "wer": statistics.fmean(record["wer"] for record in records if record["category"] == category),
+        }
+        for category in sorted({record["category"] for record in records})
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sentences", type=Path, default=AI_DIR / "benchmarks/sentences.jsonl")
@@ -118,18 +138,46 @@ def main() -> None:
         with wave.open(str(output_path), "rb") as check:
             check.getnframes()
         recognition_audio = read_audio_path((args.sentences.parent / audio_path).resolve()) if audio_path else synthesized.audio
+        recognition_rate, recognition_channels, recognition_pcm = wav_pcm(recognition_audio)
+        recognition_seconds = len(recognition_pcm) / (recognition_rate * recognition_channels * 2)
         transcript, finalize_seconds = recognize(stt, recognition_audio, row)
         cer, wer = error_rates(row["text"], transcript)
         duration_seconds = synthesized.duration_ms / 1000
-        records.append({**row, "source": "recorded" if audio_path else "tts-generated", "transcript": transcript, "cer": cer, "wer": wer, "tts_seconds": synthesis_seconds, "audio_seconds": duration_seconds, "tts_rtf": synthesis_seconds / duration_seconds, "stt_finalize_seconds": finalize_seconds, "warmup": index == 0})
+        records.append({**row, "source": "recorded" if audio_path else "tts-generated", "transcript": transcript, "cer": cer, "wer": wer, "tts_seconds": synthesis_seconds, "audio_seconds": duration_seconds, "tts_rtf": synthesis_seconds / duration_seconds, "stt_finalize_seconds": finalize_seconds, "stt_rtf": finalize_seconds / max(recognition_seconds, 0.001), "warmup": index == 0})
         print(f"{row['id']:12} CER={cer:.3f} WER={wer:.3f} TTS_RTF={synthesis_seconds / duration_seconds:.3f} STT={finalize_seconds:.3f}s")
 
     measured = [record for record in records if not record["warmup"]]
+    exception_results = []
+    rng = np.random.default_rng(20)
+    for case_id, samples in (
+        ("silence-3s", np.zeros(48_000, dtype="<i2")),
+        ("white-noise-3s", rng.integers(-500, 501, 48_000, dtype="<i2")),
+        ("short-100ms", np.zeros(1_600, dtype="<i2")),
+    ):
+        try:
+            transcript, latency = recognize(stt, pcm_wav(samples), {"id": case_id, "category": "exception"})
+            exception_results.append({"id": case_id, "status": "ok", "transcript": transcript, "stt_finalize_seconds": latency})
+        except Exception as exc:  # Record rather than hide real-model edge-case failures.
+            exception_results.append({"id": case_id, "status": "error", "error": f"{type(exc).__name__}: {exc}"})
+    try:
+        tts.synthesize(RequestContext("benchmark", "empty-text", TranslationMode.SIGN_TO_SPEECH), "")
+        exception_results.append({"id": "empty-text", "status": "unexpected-success"})
+    except ValueError as exc:
+        exception_results.append({"id": "empty-text", "status": "expected-error", "error": str(exc)})
+    try:
+        long_started = time.perf_counter()
+        long_audio = tts.synthesize(RequestContext("benchmark", "long-text", TranslationMode.SIGN_TO_SPEECH), "응급실 안내 방송입니다. " * 80)
+        exception_results.append({"id": "long-text", "status": "ok", "tts_seconds": time.perf_counter() - long_started, "audio_seconds": long_audio.duration_ms / 1000})
+    except Exception as exc:
+        exception_results.append({"id": "long-text", "status": "error", "error": f"{type(exc).__name__}: {exc}"})
+
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "environment": {"os": platform.platform(), "python": platform.python_version(), "model_size": stt.model_size, "device": stt.device, "compute_type": stt.compute_type},
         "warmup": records[0] if records else None,
-        "summary": {"tts_seconds": summary([r["tts_seconds"] for r in measured]), "tts_rtf": summary([r["tts_rtf"] for r in measured]), "stt_finalize_seconds": summary([r["stt_finalize_seconds"] for r in measured])},
+        "summary": {"tts_seconds": summary([r["tts_seconds"] for r in measured]), "tts_rtf": summary([r["tts_rtf"] for r in measured]), "stt_finalize_seconds": summary([r["stt_finalize_seconds"] for r in measured]), "stt_rtf": summary([r["stt_rtf"] for r in measured])},
+        "category_errors": category_errors(records),
+        "exception_inputs": exception_results,
         "records": records,
         "limitations": ["audio_path가 없는 문장은 동일 XTTS 출력으로 STT를 평가하므로 실제 화자 일반화 성능을 나타내지 않습니다."],
     }
