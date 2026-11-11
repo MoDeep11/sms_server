@@ -15,6 +15,7 @@ from app.interfaces import (
     SpeechRecognitionSession,
     SpeechRecognizer,
     TranslationMode,
+    UnsupportedFormatError,
 )
 
 NOW = datetime(2026, 11, 11, tzinfo=timezone.utc)
@@ -32,8 +33,8 @@ class FakeWhisper:
         return iter(self.segments), object()
 
 
-def audio(sequence=1, domain_context=None):
-    return AudioChunkInput(sequence, NOW, AudioEncoding.PCM_S16LE, 16_000, 1, 20, np.zeros(320, dtype="<i2").tobytes(), "ko-KR", domain_context)
+def audio(sequence=1, domain_context=None, locale="ko-KR"):
+    return AudioChunkInput(sequence, NOW, AudioEncoding.PCM_S16LE, 16_000, 1, 20, np.zeros(320, dtype="<i2").tobytes(), locale, domain_context)
 
 
 def test_protocol_result_confidence_and_lifecycle() -> None:
@@ -63,6 +64,22 @@ def test_empty_result_has_no_invented_confidence() -> None:
     assert result.text == "" and result.confidence is None and not result.calibrated
 
 
+@pytest.mark.parametrize("locale", ["ko-KR", "ko_KR"])
+def test_locale_is_normalized_on_first_feed(locale: str) -> None:
+    fake = FakeWhisper([])
+    session = WhisperSpeechRecognizer(model=fake, supported_languages={"ko"}).open(CTX)
+    session.feed(audio(locale=locale))
+    session.finalize()
+    assert fake.kwargs["language"] == "ko"
+
+
+@pytest.mark.parametrize("locale", ["und", "kor"])
+def test_unsupported_locale_fails_on_first_feed(locale: str) -> None:
+    session = WhisperSpeechRecognizer(model=FakeWhisper(), supported_languages={"ko", "en"}).open(CTX)
+    with pytest.raises(UnsupportedFormatError):
+        session.feed(audio(locale=locale))
+
+
 def test_close_from_other_thread_interrupts_segment_consumption() -> None:
     entered = threading.Event()
     release = threading.Event()
@@ -85,6 +102,52 @@ def test_close_from_other_thread_interrupts_segment_consumption() -> None:
     assert isinstance(outcome[0], InvalidStateError)
 
 
+def test_close_while_waiting_for_inference_lock_skips_transcribe() -> None:
+    fake = FakeWhisper()
+    engine = WhisperSpeechRecognizer(model=fake)
+    session = engine.open(CTX)
+    session.feed(audio())
+    engine._inference_lock.acquire()
+    outcome = []
+    worker = threading.Thread(target=lambda: _capture(outcome, session.finalize))
+    worker.start()
+    try:
+        # active_lock being held proves finalize has passed its entry checks.
+        for _ in range(100):
+            if session._active_lock.locked():
+                break
+            threading.Event().wait(0.01)
+        assert session._active_lock.locked()
+        session.close()
+    finally:
+        engine._inference_lock.release()
+    worker.join(2)
+    assert isinstance(outcome[0], InvalidStateError)
+    assert fake.kwargs is None
+
+
+def test_close_during_feed_releases_decoder_buffers() -> None:
+    session = WhisperSpeechRecognizer(model=FakeWhisper()).open(CTX)
+    entered = threading.Event()
+    release = threading.Event()
+    original_feed = session._decoder.feed
+
+    def blocking_feed(chunk):
+        entered.set()
+        release.wait(2)
+        original_feed(chunk)
+
+    session._decoder.feed = blocking_feed
+    worker = threading.Thread(target=lambda: session.feed(audio()))
+    worker.start()
+    assert entered.wait(1)
+    session.close()
+    release.set()
+    worker.join(2)
+    assert not worker.is_alive()
+    assert session._decoder._pcm == []
+
+
 def _capture(outcome, call):
     try:
         outcome.append(call())
@@ -98,7 +161,7 @@ def test_model_load_failure_is_contract_error(monkeypatch) -> None:
     original = builtins.__import__
 
     def fail(name, *args, **kwargs):
-        if name == "torch":
+        if name == "ctranslate2":
             raise RuntimeError("unavailable")
         return original(name, *args, **kwargs)
 
