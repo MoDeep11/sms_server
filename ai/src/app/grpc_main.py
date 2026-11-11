@@ -37,11 +37,32 @@ def create_server(
             ("grpc.max_send_message_length", MAX_MESSAGE_BYTES),
         )
     )
-    modules = modules or PipelineModules(*default_mock_modules())
+    modules = modules or _default_modules()
     sms_ai_pb2_grpc.add_AIServiceServicer_to_server(
         AIService(TranslationOrchestrator(modules, threshold)), server
     )
     return server
+
+
+def _default_modules() -> PipelineModules:
+    backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
+    if backend == "mock":
+        return PipelineModules(*default_mock_modules())
+    if backend != "real":
+        raise ValueError("AI_AUDIO_BACKEND must be 'mock' or 'real'")
+
+    # Keep model frameworks out of grpc_main's import path. Engines load only when
+    # a server is explicitly assembled with the real audio backend.
+    from app.audio_service.stt import WhisperSpeechRecognizer
+    from app.audio_service.tts import XttsSpeechSynthesizer
+
+    landmarks, sign, _, sentence, _ = default_mock_modules()
+    speech = WhisperSpeechRecognizer(
+        model_size=os.getenv("STT_MODEL_SIZE", "small"),
+        device=os.getenv("STT_DEVICE") or None,
+        compute_type=os.getenv("STT_COMPUTE_TYPE") or None,
+    )
+    return PipelineModules(landmarks, sign, speech, sentence, XttsSpeechSynthesizer())
 
 
 async def serve() -> None:

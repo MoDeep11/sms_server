@@ -73,3 +73,5 @@ docker-compose.override.yml
 *.swp
 *~
 ai/assets/*.wav
+ai/benchmarks/out/
+ai/benchmarks/results/

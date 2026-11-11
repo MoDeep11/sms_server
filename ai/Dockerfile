@@ -37,6 +37,7 @@ WORKDIR /app
 
 COPY --from=builder /workspace/ai/.venv /app/.venv
 COPY --from=builder /workspace/ai/src /app/src
+COPY ai/assets /app/assets
 
 ENV PATH="/app/.venv/bin:$PATH"
 
