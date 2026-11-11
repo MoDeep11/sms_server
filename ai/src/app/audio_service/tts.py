@@ -14,6 +14,7 @@ import numpy as np
 from app.interfaces import ModelUnavailableError, RequestContext, SpeechEncoding, SynthesizedAudio
 
 DEFAULT_REFERENCE_VOICE = Path(__file__).resolve().parents[3] / "assets" / "reference_voice.wav"
+AI_DIR = DEFAULT_REFERENCE_VOICE.parents[1]
 XTTS_SAMPLE_RATE = 24_000
 
 
@@ -25,7 +26,11 @@ class XttsSpeechSynthesizer:
         model: Any | None = None,
         sample_rate_hz: int | None = None,
     ) -> None:
-        self.reference_voice = Path(reference_voice or os.getenv("TTS_REFERENCE_VOICE", DEFAULT_REFERENCE_VOICE))
+        configured_voice = reference_voice or os.getenv("TTS_REFERENCE_VOICE") or DEFAULT_REFERENCE_VOICE
+        self.reference_voice = Path(configured_voice)
+        if not self.reference_voice.is_absolute():
+            self.reference_voice = AI_DIR / self.reference_voice
+        self.reference_voice = self.reference_voice.resolve()
         if not self.reference_voice.is_file():
             raise ModelUnavailableError(f"reference voice does not exist: {self.reference_voice}")
         try:
