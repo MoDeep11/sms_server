@@ -45,10 +45,17 @@ Python 3.14.4에서 모델 없는 테스트는 확인했다. torch 2.9.1, coqui-
 
 - 입력은 `PCM_S16LE`와 `WEBM_OPUS`를 지원한다. 컨테이너 없는 raw `OPUS`는 패킷 경계와 코덱 설정을
   계약에서 복원할 수 없으므로 `UnsupportedFormatError`로 거부한다.
-- PCM은 채널 평균으로 mono화하고 선형 보간으로 16 kHz에 리샘플링한다. WEBM은 요청 단위로 바이트를
-  누적하고 PyAV로 다시 디코딩하되 이전에 반환한 샘플 수를 빼 중복을 방지한다.
-- locale은 BCP-47의 첫 언어 부분을 소문자 ISO 코드로 Whisper에 전달한다. `ko`, `ko-KR`, `ko_KR`은
-  모두 `ko`가 된다. 그 밖의 locale도 같은 방식으로 언어 코드를 전달하며 Whisper가 최종 지원 여부를 판단한다.
+- PCM은 feed에서 정렬 검사와 mono float32 변환까지만 하고 원본 sample rate로 누적한다. finalize에서 전체
+  파형을 한 번만 선형 보간해 16 kHz로 바꾼다. 청크마다 보간할 때 생기는 경계 clamp와 길이 반올림 누적을
+  피하기 위한 결정이다.
+- WEBM은 feed에서 바이트를 누적하며 첫 청크의 EBML magic만 검사한다. 임의 바이트 위치는 Matroska block이나
+  Opus packet 중간일 수 있으므로 PyAV 디코딩과 16 kHz 리샘플링은 finalize에서 정확히 한 번 수행한다.
+  이 구조는 중간 청크 EOF 오판, resampler 조기 flush에 따른 샘플 누락, O(n²) 재디코딩을 없앤다. 디코딩이
+  COMMIT 이후로 이동해 finalize 지연에는 포함되지만 실제 증가량은 아직 미측정이며 벤치마크가 feed와
+  finalize 시간을 따로 기록한다.
+- locale은 첫 feed에서 BCP-47의 첫 언어 부분을 소문자 ISO 코드로 정규화한다. `ko`, `ko-KR`, `ko_KR`은
+  모두 `ko`가 된다. Engine의 Whisper 지원 언어 집합에 없는 `und`, `kor` 같은 값은 추론 전
+  `UnsupportedFormatError`로 거부한다.
 - 의료 프롬프트는 유지하며 `domain_context`가 있으면 같은 initial prompt 뒤에 상황으로 덧붙인다.
 - confidence는 segment `avg_logprob`의 발화 길이 가중 평균에 `exp`를 적용하고 0~1로 제한한다.
   길이 또는 log probability 근거가 없으면 `None`이며 항상 `calibrated=False`다.
@@ -58,6 +65,9 @@ Python 3.14.4에서 모델 없는 테스트는 확인했다. torch 2.9.1, coqui-
 - XTTS는 파일 출력 API 대신 메모리 파형 API를 사용한다. float 파형을 clipping한 16-bit mono PCM으로
   바꾸고 표준 `wave` 모듈로 24 kHz WAV bytes를 만든다. speaker conditioning latent 사전 계산은 Coqui의
   고수준 API 버전별 차이가 커서 적용하지 않고 요청마다 `speaker_wav`를 넘긴다.
+- `TTS_REFERENCE_VOICE`가 없거나 빈 문자열이면 `ai/assets/reference_voice.wav`를 사용한다. 상대 경로는 현재
+  작업 디렉터리가 아니라 `ai/` 기준이고 절대 경로는 그대로 사용한다. Docker 이미지에는 `ai/assets`를
+  `/app/assets`로 복사하므로 같은 기본 경로 규칙이 적용된다.
 
 ## 통합 중 확인한 문제
 

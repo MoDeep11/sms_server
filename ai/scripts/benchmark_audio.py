@@ -74,19 +74,21 @@ def read_audio_path(path: Path) -> bytes:
     return data
 
 
-def recognize(engine, wav_bytes: bytes, row: dict) -> tuple[str, float]:
+def recognize(engine, wav_bytes: bytes, row: dict) -> tuple[str, float, float]:
     rate, channels, pcm = wav_pcm(wav_bytes)
     ctx = RequestContext("benchmark", row["id"], TranslationMode.SPEECH_TO_TEXT)
     session = engine.open(ctx)
     bytes_per_chunk = max(2 * channels, rate * channels * 2 // 5)  # 200 ms
     try:
+        feed_started = time.perf_counter()
         for sequence, offset in enumerate(range(0, len(pcm), bytes_per_chunk), 1):
             part = pcm[offset : offset + bytes_per_chunk]
             duration = max(1, round(len(part) / (rate * channels * 2) * 1000))
-            session.feed(AudioChunkInput(sequence, datetime.now(timezone.utc), AudioEncoding.PCM_S16LE, rate, channels, duration, part, "ko-KR", row.get("category")))
+            session.feed(AudioChunkInput(sequence, datetime.now(timezone.utc), AudioEncoding.PCM_S16LE, rate, channels, duration, part, "ko-KR", row.get("domain_context")))
+        feed_seconds = time.perf_counter() - feed_started
         started = time.perf_counter()
         result = session.finalize()
-        return result.text, time.perf_counter() - started
+        return result.text, feed_seconds, time.perf_counter() - started
     finally:
         session.close()
 
@@ -140,10 +142,10 @@ def main() -> None:
         recognition_audio = read_audio_path((args.sentences.parent / audio_path).resolve()) if audio_path else synthesized.audio
         recognition_rate, recognition_channels, recognition_pcm = wav_pcm(recognition_audio)
         recognition_seconds = len(recognition_pcm) / (recognition_rate * recognition_channels * 2)
-        transcript, finalize_seconds = recognize(stt, recognition_audio, row)
+        transcript, feed_seconds, finalize_seconds = recognize(stt, recognition_audio, row)
         cer, wer = error_rates(row["text"], transcript)
         duration_seconds = synthesized.duration_ms / 1000
-        records.append({**row, "source": "recorded" if audio_path else "tts-generated", "transcript": transcript, "cer": cer, "wer": wer, "tts_seconds": synthesis_seconds, "audio_seconds": duration_seconds, "tts_rtf": synthesis_seconds / duration_seconds, "stt_finalize_seconds": finalize_seconds, "stt_rtf": finalize_seconds / max(recognition_seconds, 0.001), "warmup": index == 0})
+        records.append({**row, "source": "recorded" if audio_path else "tts-generated", "transcript": transcript, "cer": cer, "wer": wer, "tts_seconds": synthesis_seconds, "audio_seconds": duration_seconds, "tts_rtf": synthesis_seconds / duration_seconds, "stt_feed_seconds": feed_seconds, "stt_finalize_seconds": finalize_seconds, "stt_rtf": (feed_seconds + finalize_seconds) / max(recognition_seconds, 0.001), "warmup": index == 0})
         print(f"{row['id']:12} CER={cer:.3f} WER={wer:.3f} TTS_RTF={synthesis_seconds / duration_seconds:.3f} STT={finalize_seconds:.3f}s")
 
     measured = [record for record in records if not record["warmup"]]
@@ -155,8 +157,8 @@ def main() -> None:
         ("short-100ms", np.zeros(1_600, dtype="<i2")),
     ):
         try:
-            transcript, latency = recognize(stt, pcm_wav(samples), {"id": case_id, "category": "exception"})
-            exception_results.append({"id": case_id, "status": "ok", "transcript": transcript, "stt_finalize_seconds": latency})
+            transcript, feed_latency, finalize_latency = recognize(stt, pcm_wav(samples), {"id": case_id, "category": "exception"})
+            exception_results.append({"id": case_id, "status": "ok", "transcript": transcript, "stt_feed_seconds": feed_latency, "stt_finalize_seconds": finalize_latency})
         except Exception as exc:  # Record rather than hide real-model edge-case failures.
             exception_results.append({"id": case_id, "status": "error", "error": f"{type(exc).__name__}: {exc}"})
     try:
@@ -175,7 +177,7 @@ def main() -> None:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "environment": {"os": platform.platform(), "python": platform.python_version(), "model_size": stt.model_size, "device": stt.device, "compute_type": stt.compute_type},
         "warmup": records[0] if records else None,
-        "summary": {"tts_seconds": summary([r["tts_seconds"] for r in measured]), "tts_rtf": summary([r["tts_rtf"] for r in measured]), "stt_finalize_seconds": summary([r["stt_finalize_seconds"] for r in measured]), "stt_rtf": summary([r["stt_rtf"] for r in measured])},
+        "summary": {"tts_seconds": summary([r["tts_seconds"] for r in measured]), "tts_rtf": summary([r["tts_rtf"] for r in measured]), "stt_feed_seconds": summary([r["stt_feed_seconds"] for r in measured]), "stt_finalize_seconds": summary([r["stt_finalize_seconds"] for r in measured]), "stt_rtf": summary([r["stt_rtf"] for r in measured])},
         "category_errors": category_errors(records),
         "exception_inputs": exception_results,
         "records": records,

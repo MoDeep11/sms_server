@@ -399,7 +399,7 @@ def test_grpc_main_import_does_not_load_model_frameworks() -> None:
     ai_dir = os.path.dirname(os.path.dirname(__file__))
     script = (
         "import app.grpc_main, sys; "
-        "heavy={'torch','mediapipe','faster_whisper','TTS','openai'}; "
+        "heavy={'torch','mediapipe','faster_whisper','TTS','openai','av'}; "
         "loaded={name.split('.',1)[0] for name in sys.modules}; "
         "assert heavy.isdisjoint(loaded), heavy & loaded"
     )
