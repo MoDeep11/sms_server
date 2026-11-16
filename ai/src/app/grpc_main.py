@@ -45,24 +45,41 @@ def create_server(
 
 
 def _default_modules() -> PipelineModules:
-    backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
-    if backend == "mock":
-        return PipelineModules(*default_mock_modules())
-    if backend != "real":
+    audio_backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
+    llm_backend = os.getenv("AI_LLM_BACKEND", "mock").strip().lower()
+    if audio_backend not in {"mock", "real"}:
         raise ValueError("AI_AUDIO_BACKEND must be 'mock' or 'real'")
+    if llm_backend not in {"mock", "real"}:
+        raise ValueError("AI_LLM_BACKEND must be 'mock' or 'real'")
 
-    # Keep model frameworks out of grpc_main's import path. Engines load only when
-    # a server is explicitly assembled with the real audio backend.
-    from app.audio_service.stt import WhisperSpeechRecognizer
-    from app.audio_service.tts import XttsSpeechSynthesizer
+    landmarks, sign, speech, sentence, synthesizer = default_mock_modules()
 
-    landmarks, sign, _, sentence, _ = default_mock_modules()
-    speech = WhisperSpeechRecognizer(
-        model_size=os.getenv("STT_MODEL_SIZE", "small"),
-        device=os.getenv("STT_DEVICE") or None,
-        compute_type=os.getenv("STT_COMPUTE_TYPE") or None,
-    )
-    return PipelineModules(landmarks, sign, speech, sentence, XttsSpeechSynthesizer())
+    if audio_backend == "real":
+        # Keep model frameworks out of grpc_main's import path. Engines load only
+        # when a server is explicitly assembled with the real audio backend.
+        from app.audio_service.stt import WhisperSpeechRecognizer
+        from app.audio_service.tts import XttsSpeechSynthesizer
+
+        speech = WhisperSpeechRecognizer(
+            model_size=os.getenv("STT_MODEL_SIZE", "small"),
+            device=os.getenv("STT_DEVICE") or None,
+            compute_type=os.getenv("STT_COMPUTE_TYPE") or None,
+        )
+        synthesizer = XttsSpeechSynthesizer()
+
+    if llm_backend == "real":
+        from app.llm_service.sentence import OpenAISentenceGenerator
+        from app.llm_service.settings import OpenAISettings
+
+        settings = OpenAISettings.from_env()
+        sentence = OpenAISentenceGenerator(
+            api_key=settings.api_key,
+            model=settings.model,
+            timeout=settings.timeout,
+            max_retries=settings.max_retries,
+        )
+
+    return PipelineModules(landmarks, sign, speech, sentence, synthesizer)
 
 
 async def serve() -> None:
