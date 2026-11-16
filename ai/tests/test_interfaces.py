@@ -200,7 +200,7 @@ def test_interfaces_import_does_not_load_model_frameworks() -> None:
     ai_dir = Path(__file__).resolve().parents[1]
     script = (
         "import app.interfaces, sys; "
-        "heavy={'torch','mediapipe','faster_whisper','TTS','openai','av'}; "
+        "heavy={'torch','mediapipe','faster_whisper','TTS','openai','pydantic','av'}; "
         "loaded={name.split('.',1)[0] for name in sys.modules}; "
         "assert heavy.isdisjoint(loaded), heavy & loaded"
     )
