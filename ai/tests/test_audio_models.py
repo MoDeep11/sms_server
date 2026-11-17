@@ -7,8 +7,8 @@ import wave
 import numpy as np
 import pytest
 
-from app.audio_service.stt import WhisperSpeechRecognizer
-from app.audio_service.tts import XttsSpeechSynthesizer
+from app.audio_service.stt import OpenAISpeechRecognizer
+from app.audio_service.tts import OpenAISpeechSynthesizer
 from app.interfaces import AudioChunkInput, AudioEncoding, RequestContext, TranslationMode
 
 pytestmark = pytest.mark.model
@@ -25,8 +25,8 @@ def _recognize(engine, pcm: bytes, request_id: str):
 
 
 def test_korean_tts_stt_round_trip() -> None:
-    tts = XttsSpeechSynthesizer()
-    stt = WhisperSpeechRecognizer()
+    tts = OpenAISpeechSynthesizer()
+    stt = OpenAISpeechRecognizer()
     ctx = RequestContext("model-test", "round-trip", TranslationMode.SIGN_TO_SPEECH)
     result = tts.synthesize(ctx, "응급실 접수는 어디에서 하나요")
     with wave.open(BytesIO(result.audio), "rb") as wav:
@@ -44,5 +44,5 @@ def test_korean_tts_stt_round_trip() -> None:
 def test_silence_and_white_noise_do_not_crash(kind: str) -> None:
     rng = np.random.default_rng(20)
     samples = np.zeros(16_000, dtype="<i2") if kind == "silence" else rng.integers(-100, 101, 16_000, dtype="<i2")
-    result = _recognize(WhisperSpeechRecognizer(), samples.tobytes(), kind)
+    result = _recognize(OpenAISpeechRecognizer(), samples.tobytes(), kind)
     assert isinstance(result.text, str)

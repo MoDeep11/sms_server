@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 from collections.abc import AsyncIterator
 
 import grpc
@@ -15,6 +16,7 @@ import pytest_asyncio
 from sms.ai.v1 import sms_ai_pb2 as pb
 from sms.ai.v1 import sms_ai_pb2_grpc
 
+from app import grpc_main
 from app.grpc_main import create_server
 from app.interfaces import (
     AiModuleError,
@@ -399,7 +401,7 @@ def test_grpc_main_import_does_not_load_model_frameworks() -> None:
     ai_dir = os.path.dirname(os.path.dirname(__file__))
     script = (
         "import app.grpc_main, sys; "
-        "heavy={'torch','mediapipe','faster_whisper','TTS','openai','av'}; "
+        "heavy={'torch','mediapipe','faster_whisper','TTS','openai','pydantic','av'}; "
         "loaded={name.split('.',1)[0] for name in sys.modules}; "
         "assert heavy.isdisjoint(loaded), heavy & loaded"
     )
@@ -605,6 +607,94 @@ async def test_empty_gloss_falls_back_without_sentence_generator() -> None:
     )
     assert response.fallback_result.reason == pb.FALLBACK_REASON_POOR_INPUT_QUALITY
     assert sentence.calls == 0
+
+
+class _RaisingSentence:
+    def __init__(self, error: AiModuleError) -> None:
+        self.error = error
+
+    def compose(self, ctx, hypothesis, domain_context=None):
+        raise self.error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [ModelUnavailableError("unavailable"), ProcessingTimeoutError("timeout")])
+async def test_sentence_errors_follow_grpc_contract(error: AiModuleError) -> None:
+    landmarks, _, speech, _, synthesizer = default_mock_modules()
+    hypothesis = SignHypothesis(1, (GlossToken("아프다", 1, 1),))
+    modules = PipelineModules(
+        landmarks,
+        _SignEngine(_SignSession(hypothesis)),
+        speech,
+        _RaisingSentence(error),
+        synthesizer,
+    )
+    response = await TranslationOrchestrator(modules).translate(
+        _requests(start(pb.TRANSLATION_MODE_SIGN_TO_SPEECH), video(), commit())
+    )
+    assert response.error.code == error.code
+    assert response.error.retryable is True
+
+
+@pytest.mark.parametrize("audio_backend", ["mock", "real"])
+@pytest.mark.parametrize("llm_backend", ["mock", "real"])
+def test_audio_and_llm_backends_are_independent(monkeypatch, audio_backend: str, llm_backend: str) -> None:
+    class FakeGenerator:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+    class FakeSpeech:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+    class FakeSynthesizer:
+        pass
+
+    monkeypatch.setitem(
+        sys.modules,
+        "app.llm_service.sentence",
+        SimpleNamespace(OpenAISentenceGenerator=FakeGenerator),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.audio_service.stt",
+        SimpleNamespace(OpenAISpeechRecognizer=FakeSpeech),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.audio_service.tts",
+        SimpleNamespace(OpenAISpeechSynthesizer=FakeSynthesizer),
+    )
+    monkeypatch.setenv("AI_AUDIO_BACKEND", audio_backend)
+    monkeypatch.setenv("AI_LLM_BACKEND", llm_backend)
+    monkeypatch.setenv("OPENAI_TIMEOUT_SECONDS", "4.5")
+    monkeypatch.setenv("OPENAI_MAX_RETRIES", "0")
+    modules = grpc_main._default_modules()
+
+    assert isinstance(modules.sentence, FakeGenerator) is (llm_backend == "real")
+    assert isinstance(modules.speech, FakeSpeech) is (audio_backend == "real")
+    assert isinstance(modules.synthesizer, FakeSynthesizer) is (audio_backend == "real")
+    if llm_backend == "real":
+        assert modules.sentence.kwargs["timeout"] == 4.5
+        assert modules.sentence.kwargs["max_retries"] == 0
+
+
+def test_invalid_llm_backend_fails_clearly(monkeypatch) -> None:
+    monkeypatch.setenv("AI_AUDIO_BACKEND", "mock")
+    monkeypatch.setenv("AI_LLM_BACKEND", "invalid")
+
+    with pytest.raises(ValueError, match="AI_LLM_BACKEND must be 'mock' or 'real'"):
+        grpc_main._default_modules()
+
+
+@pytest.mark.parametrize(("name", "value"), [("OPENAI_TIMEOUT_SECONDS", "0"), ("OPENAI_MAX_RETRIES", "-1")])
+def test_invalid_llm_numeric_configuration(monkeypatch, name: str, value: str) -> None:
+    monkeypatch.setenv("AI_AUDIO_BACKEND", "mock")
+    monkeypatch.setenv("AI_LLM_BACKEND", "real")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name):
+        grpc_main._default_modules()
 
 
 @pytest.mark.asyncio

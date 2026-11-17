@@ -1,6 +1,8 @@
 import io
+import logging
 import os
 import wave
+from typing import Any
 
 from openai import OpenAI, APIError, APITimeoutError
 
@@ -13,29 +15,32 @@ from ..interfaces import (
     SynthesizedAudio,
 )
 
+LOGGER = logging.getLogger(__name__)
+
 
 class OpenAISpeechSynthesizer(SpeechSynthesizer):
     """프로세스에서 공유하는 TTS 엔진."""
 
-    def __init__(self) -> None:
-        api_key = os.getenv("OPENAI_API_KEY")
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        voice: str | None = None,
+        *,
+        client: Any | None = None,
+        timeout: float = 60.0,
+        max_retries: int = 0,
+    ) -> None:
+        key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
 
-        if not api_key:
+        if client is None and not key:
             raise ModelUnavailableError(
                 "OPENAI_API_KEY 환경변수가 설정되지 않았습니다."
             )
 
-        self._client = OpenAI(
-            api_key=api_key,
-            timeout=60.0,
-            max_retries=0,
-        )
-        self._model = os.getenv(
-            "OPENAI_TTS_MODEL",
-            "gpt-4o-mini-tts",
-        )
-
-        self._voice = os.getenv("OPENAI_TTS_VOICE", "coral")
+        self._client = client or OpenAI(api_key=key, timeout=timeout, max_retries=max_retries)
+        self._model = model or os.getenv("OPENAI_TTS_MODEL", "").strip() or "gpt-4o-mini-tts"
+        self._voice = voice or os.getenv("OPENAI_TTS_VOICE", "").strip() or "coral"
 
     def synthesize(
         self,
@@ -62,12 +67,11 @@ class OpenAISpeechSynthesizer(SpeechSynthesizer):
                 "TTS API 요청 시간이 초과되었습니다."
             ) from exc
         except APIError as exc:
-            print(
-                "TTS API 오류:",
-                "model=", self._model,
-                "status=", getattr(exc, "status_code", None),
-                "detail=", getattr(exc, "message", "상세 설명 없음"),
-                flush=True,
+            LOGGER.error(
+                "OpenAI TTS request failed model=%s status_code=%s exception=%s",
+                self._model,
+                getattr(exc, "status_code", None),
+                type(exc).__name__,
             )
             raise ModelUnavailableError(
                 "TTS API 호출에 실패했습니다."

@@ -2,6 +2,7 @@ import io
 import os
 import threading
 import wave
+from typing import Any
 
 from openai import OpenAI, APIError, APITimeoutError
 
@@ -32,24 +33,24 @@ MEDICAL_PROMPT = (
 class OpenAISpeechRecognizer(SpeechRecognizer):
     """프로세스에서 공유하는 STT 엔진."""
 
-    def __init__(self) -> None:
-        api_key = os.getenv("OPENAI_API_KEY")
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        *,
+        client: Any | None = None,
+        timeout: float = 60.0,
+        max_retries: int = 0,
+    ) -> None:
+        key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
 
-        if not api_key:
+        if client is None and not key:
             raise ModelUnavailableError(
                 "OPENAI_API_KEY 환경변수가 설정되지 않았습니다."
             )
 
-        self._client = OpenAI(
-            api_key=api_key,
-            timeout=60.0,
-            max_retries=0,
-        )
-        self._model = os.getenv(
-            "OPENAI_STT_MODEL",
-            "gpt-4o-transcribe",
-        )
-
+        self._client = client or OpenAI(api_key=key, timeout=timeout, max_retries=max_retries)
+        self._model = model or os.getenv("OPENAI_STT_MODEL", "").strip() or "gpt-4o-transcribe"
 
     def open(
         self,
@@ -202,6 +203,10 @@ class OpenAISpeechRecognitionSession(SpeechRecognitionSession):
             locale=first.locale,
             domain_context=first.domain_context,
         )
+
+        with self._lock:
+            if self._closed:
+                raise InvalidStateError("이미 종료된 STT 세션입니다.")
 
         return Transcript(
             last_sequence=last_sequence,

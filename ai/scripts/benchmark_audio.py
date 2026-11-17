@@ -1,4 +1,4 @@
-"""Run repeatable XTTS/Whisper validation through the production interfaces."""
+"""Run repeatable OpenAI TTS/STT validation through the production interfaces."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ import numpy as np
 AI_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AI_DIR / "src"))
 
-from app.audio_service.stt import WhisperSpeechRecognizer  # noqa: E402
-from app.audio_service.tts import XttsSpeechSynthesizer  # noqa: E402
+from app.audio_service.stt import OpenAISpeechRecognizer  # noqa: E402
+from app.audio_service.tts import OpenAISpeechSynthesizer  # noqa: E402
 from app.interfaces import AudioChunkInput, AudioEncoding, RequestContext, TranslationMode  # noqa: E402
 
 
@@ -126,8 +126,8 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    stt = WhisperSpeechRecognizer()
-    tts = XttsSpeechSynthesizer()
+    stt = OpenAISpeechRecognizer()
+    tts = OpenAISpeechSynthesizer()
     records = []
     for index, row in enumerate(rows):
         audio_path = row.get("audio_path")
@@ -175,13 +175,13 @@ def main() -> None:
 
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "environment": {"os": platform.platform(), "python": platform.python_version(), "model_size": stt.model_size, "device": stt.device, "compute_type": stt.compute_type},
+        "environment": {"os": platform.platform(), "python": platform.python_version(), "stt_model": stt._model, "tts_model": tts._model, "tts_voice": tts._voice},
         "warmup": records[0] if records else None,
         "summary": {"tts_seconds": summary([r["tts_seconds"] for r in measured]), "tts_rtf": summary([r["tts_rtf"] for r in measured]), "stt_feed_seconds": summary([r["stt_feed_seconds"] for r in measured]), "stt_finalize_seconds": summary([r["stt_finalize_seconds"] for r in measured]), "stt_rtf": summary([r["stt_rtf"] for r in measured])},
         "category_errors": category_errors(records),
         "exception_inputs": exception_results,
         "records": records,
-        "limitations": ["audio_path가 없는 문장은 동일 XTTS 출력으로 STT를 평가하므로 실제 화자 일반화 성능을 나타내지 않습니다."],
+        "limitations": ["audio_path가 없는 문장은 동일 OpenAI TTS 출력으로 STT를 평가하므로 실제 화자 일반화 성능을 나타내지 않습니다."],
     }
     destination = results_dir / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
     destination.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

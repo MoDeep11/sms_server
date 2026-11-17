@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from pathlib import Path
-from dotenv import load_dotenv
 import signal
 
 import grpc
@@ -47,27 +45,37 @@ def create_server(
 
 
 def _default_modules() -> PipelineModules:
-    backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
-
-    if backend == "mock":
-        return PipelineModules(*default_mock_modules())
-
-    if backend != "real":
+    audio_backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
+    llm_backend = os.getenv("AI_LLM_BACKEND", "mock").strip().lower()
+    if audio_backend not in {"mock", "real"}:
         raise ValueError("AI_AUDIO_BACKEND must be 'mock' or 'real'")
+    if llm_backend not in {"mock", "real"}:
+        raise ValueError("AI_LLM_BACKEND must be 'mock' or 'real'")
 
-    from app.audio_service.stt import OpenAISpeechRecognizer
-    from app.audio_service.tts import OpenAISpeechSynthesizer
+    landmarks, sign, speech, sentence, synthesizer = default_mock_modules()
 
-    landmarks, sign, _, sentence, _ = default_mock_modules()
+    if audio_backend == "real":
+        # Keep the OpenAI SDK out of grpc_main's import path. Engines load only
+        # when a server is explicitly assembled with the real audio backend.
+        from app.audio_service.stt import OpenAISpeechRecognizer
+        from app.audio_service.tts import OpenAISpeechSynthesizer
 
-    return PipelineModules(
-        landmarks,
-        sign,
-        OpenAISpeechRecognizer(),
-        sentence,
-        OpenAISpeechSynthesizer(),
-    )
+        speech = OpenAISpeechRecognizer()
+        synthesizer = OpenAISpeechSynthesizer()
 
+    if llm_backend == "real":
+        from app.llm_service.sentence import OpenAISentenceGenerator
+        from app.llm_service.settings import OpenAISettings
+
+        settings = OpenAISettings.from_env()
+        sentence = OpenAISentenceGenerator(
+            api_key=settings.api_key,
+            model=settings.model,
+            timeout=settings.timeout,
+            max_retries=settings.max_retries,
+        )
+
+    return PipelineModules(landmarks, sign, speech, sentence, synthesizer)
 
 
 async def serve() -> None:
