@@ -658,12 +658,12 @@ def test_audio_and_llm_backends_are_independent(monkeypatch, audio_backend: str,
     monkeypatch.setitem(
         sys.modules,
         "app.audio_service.stt",
-        SimpleNamespace(WhisperSpeechRecognizer=FakeSpeech),
+        SimpleNamespace(OpenAISpeechRecognizer=FakeSpeech),
     )
     monkeypatch.setitem(
         sys.modules,
         "app.audio_service.tts",
-        SimpleNamespace(XttsSpeechSynthesizer=FakeSynthesizer),
+        SimpleNamespace(OpenAISpeechSynthesizer=FakeSynthesizer),
     )
     monkeypatch.setenv("AI_AUDIO_BACKEND", audio_backend)
     monkeypatch.setenv("AI_LLM_BACKEND", llm_backend)

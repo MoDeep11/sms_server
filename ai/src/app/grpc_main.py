@@ -55,17 +55,13 @@ def _default_modules() -> PipelineModules:
     landmarks, sign, speech, sentence, synthesizer = default_mock_modules()
 
     if audio_backend == "real":
-        # Keep model frameworks out of grpc_main's import path. Engines load only
+        # Keep the OpenAI SDK out of grpc_main's import path. Engines load only
         # when a server is explicitly assembled with the real audio backend.
-        from app.audio_service.stt import WhisperSpeechRecognizer
-        from app.audio_service.tts import XttsSpeechSynthesizer
+        from app.audio_service.stt import OpenAISpeechRecognizer
+        from app.audio_service.tts import OpenAISpeechSynthesizer
 
-        speech = WhisperSpeechRecognizer(
-            model_size=os.getenv("STT_MODEL_SIZE", "small"),
-            device=os.getenv("STT_DEVICE") or None,
-            compute_type=os.getenv("STT_COMPUTE_TYPE") or None,
-        )
-        synthesizer = XttsSpeechSynthesizer()
+        speech = OpenAISpeechRecognizer()
+        synthesizer = OpenAISpeechSynthesizer()
 
     if llm_backend == "real":
         from app.llm_service.sentence import OpenAISentenceGenerator

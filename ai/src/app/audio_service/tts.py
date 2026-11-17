@@ -1,68 +1,102 @@
-"""Coqui XTTS v2 implementation of the common speech synthesis contract."""
-
-from __future__ import annotations
-
+import io
+import logging
 import os
-import threading
 import wave
-from io import BytesIO
-from pathlib import Path
 from typing import Any
 
-import numpy as np
+from openai import OpenAI, APIError, APITimeoutError
 
-from app.interfaces import ModelUnavailableError, RequestContext, SpeechEncoding, SynthesizedAudio
+from ..interfaces import (
+    ModelUnavailableError,
+    ProcessingTimeoutError,
+    RequestContext,
+    SpeechEncoding,
+    SpeechSynthesizer,
+    SynthesizedAudio,
+)
 
-DEFAULT_REFERENCE_VOICE = Path(__file__).resolve().parents[3] / "assets" / "reference_voice.wav"
-AI_DIR = DEFAULT_REFERENCE_VOICE.parents[1]
-XTTS_SAMPLE_RATE = 24_000
+LOGGER = logging.getLogger(__name__)
 
 
-class XttsSpeechSynthesizer:
+class OpenAISpeechSynthesizer(SpeechSynthesizer):
+    """프로세스에서 공유하는 TTS 엔진."""
+
     def __init__(
         self,
-        reference_voice: str | os.PathLike[str] | None = None,
+        api_key: str | None = None,
+        model: str | None = None,
+        voice: str | None = None,
         *,
-        model: Any | None = None,
-        sample_rate_hz: int | None = None,
+        client: Any | None = None,
+        timeout: float = 60.0,
+        max_retries: int = 0,
     ) -> None:
-        configured_voice = reference_voice or os.getenv("TTS_REFERENCE_VOICE") or DEFAULT_REFERENCE_VOICE
-        self.reference_voice = Path(configured_voice)
-        if not self.reference_voice.is_absolute():
-            self.reference_voice = AI_DIR / self.reference_voice
-        self.reference_voice = self.reference_voice.resolve()
-        if not self.reference_voice.is_file():
-            raise ModelUnavailableError(f"reference voice does not exist: {self.reference_voice}")
+        key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
+
+        if client is None and not key:
+            raise ModelUnavailableError(
+                "OPENAI_API_KEY 환경변수가 설정되지 않았습니다."
+            )
+
+        self._client = client or OpenAI(api_key=key, timeout=timeout, max_retries=max_retries)
+        self._model = model or os.getenv("OPENAI_TTS_MODEL", "").strip() or "gpt-4o-mini-tts"
+        self._voice = voice or os.getenv("OPENAI_TTS_VOICE", "").strip() or "coral"
+
+    def synthesize(
+        self,
+        ctx: RequestContext,
+        text: str,
+    ) -> SynthesizedAudio:
+        if not text or not text.strip():
+            raise ValueError("합성할 텍스트가 비어 있습니다.")
+
         try:
-            if model is None:
-                import torch
-                from TTS.api import TTS
+            with self._client.audio.speech.with_streaming_response.create(
+                model=self._model,
+                voice=self._voice,
+                input=text.strip(),
+                instructions=(
+                    "한국어로 차분하고 명확하게 말하세요. "
+                    "응급실 안내에 적합하도록 또박또박 읽으세요."
+                ),
+                response_format="wav",
+            ) as response:
+                audio = response.read()
+        except APITimeoutError as exc:
+            raise ProcessingTimeoutError(
+                "TTS API 요청 시간이 초과되었습니다."
+            ) from exc
+        except APIError as exc:
+            LOGGER.error(
+                "OpenAI TTS request failed model=%s status_code=%s exception=%s",
+                self._model,
+                getattr(exc, "status_code", None),
+                type(exc).__name__,
+            )
+            raise ModelUnavailableError(
+                "TTS API 호출에 실패했습니다."
+            ) from exc
 
-                model = TTS("tts_models/multilingual/multi-dataset/xtts_v2", gpu=torch.cuda.is_available())
-            self._model = model
-        except Exception as exc:
-            raise ModelUnavailableError(f"failed to load XTTS model: {exc}") from exc
-        inferred_rate = getattr(getattr(model, "synthesizer", None), "output_sample_rate", None)
-        self.sample_rate_hz = int(sample_rate_hz or inferred_rate or XTTS_SAMPLE_RATE)
-        self._lock = threading.Lock()
+        try:
+            with wave.open(io.BytesIO(audio), "rb") as wav_file:
+                sample_rate_hz = wav_file.getframerate()
+                frame_count = wav_file.getnframes()
 
-    def synthesize(self, ctx: RequestContext, text: str) -> SynthesizedAudio:
-        text = text.strip()
-        if not text:
-            raise ValueError("text must not be empty")
-        with self._lock:
-            # tts() returns an in-memory waveform; no request-local temporary file is needed.
-            waveform = self._model.tts(text=text, speaker_wav=[str(self.reference_voice)], language="ko")
-        samples = np.asarray(waveform, dtype=np.float32).reshape(-1)
-        if samples.size == 0:
-            raise ModelUnavailableError("XTTS returned an empty waveform")
-        samples = np.nan_to_num(samples, nan=0.0, posinf=1.0, neginf=-1.0)
-        pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2")
-        output = BytesIO()
-        with wave.open(output, "wb") as wav:
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(self.sample_rate_hz)
-            wav.writeframes(pcm.tobytes())
-        duration_ms = max(1, round(samples.size * 1000 / self.sample_rate_hz))
-        return SynthesizedAudio(SpeechEncoding.WAV, output.getvalue(), self.sample_rate_hz, duration_ms)
+                if sample_rate_hz <= 0 or frame_count <= 0:
+                    raise ValueError("비어 있는 WAV 응답입니다.")
+
+                duration_ms = max(
+                    1,
+                    round(frame_count * 1000 / sample_rate_hz),
+                )
+        except (wave.Error, EOFError, ValueError) as exc:
+            raise ModelUnavailableError(
+                "TTS API가 유효한 PCM WAV를 반환하지 않았습니다."
+            ) from exc
+
+        return SynthesizedAudio(
+            encoding=SpeechEncoding.WAV,
+            audio=audio,
+            sample_rate_hz=sample_rate_hz,
+            duration_ms=duration_ms,
+        )

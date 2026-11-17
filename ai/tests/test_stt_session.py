@@ -1,14 +1,16 @@
 import threading
+import wave
 from datetime import datetime, timezone
+from io import BytesIO
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
-from app.audio_service.stt import WhisperSpeechRecognizer
+from app.audio_service.stt import OpenAISpeechRecognizer
 from app.interfaces import (
     AudioChunkInput,
     AudioEncoding,
+    InvalidInputError,
     InvalidStateError,
     ModelUnavailableError,
     RequestContext,
@@ -22,78 +24,96 @@ NOW = datetime(2026, 11, 11, tzinfo=timezone.utc)
 CTX = RequestContext("s", "r", TranslationMode.SPEECH_TO_TEXT)
 
 
-class FakeWhisper:
-    def __init__(self, segments=None):
-        self.segments = segments if segments is not None else [SimpleNamespace(text=" 안녕하세요 ", avg_logprob=-0.2, start=0, end=1)]
-        self.kwargs = None
+class FakeTranscriptions:
+    def __init__(self, text=" 안녕하세요 ") -> None:
+        self.text = text
+        self.calls = []
 
-    def transcribe(self, audio, **kwargs):
-        self.audio = audio
-        self.kwargs = kwargs
-        return iter(self.segments), object()
-
-
-def audio(sequence=1, domain_context=None, locale="ko-KR"):
-    return AudioChunkInput(sequence, NOW, AudioEncoding.PCM_S16LE, 16_000, 1, 20, np.zeros(320, dtype="<i2").tobytes(), locale, domain_context)
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(text=self.text)
 
 
-def test_protocol_result_confidence_and_lifecycle() -> None:
-    fake = FakeWhisper()
-    engine = WhisperSpeechRecognizer(model=fake)
+def fake_client(transcriptions: FakeTranscriptions):
+    return SimpleNamespace(audio=SimpleNamespace(transcriptions=transcriptions))
+
+
+def audio(sequence=1, *, encoding=AudioEncoding.PCM_S16LE, content=b"\x00\x00" * 320, domain_context=None):
+    return AudioChunkInput(sequence, NOW, encoding, 16_000, 1, 20, content, "ko-KR", domain_context)
+
+
+def test_protocol_request_and_lifecycle() -> None:
+    api = FakeTranscriptions()
+    engine = OpenAISpeechRecognizer(client=fake_client(api))
     session = engine.open(CTX)
     assert isinstance(engine, SpeechRecognizer)
     assert isinstance(session, SpeechRecognitionSession)
     session.feed(audio(domain_context="응급실"))
     result = session.finalize()
-    assert (result.last_sequence, result.text, result.calibrated) == (1, "안녕하세요", False)
-    assert result.confidence == pytest.approx(np.exp(-0.2))
-    assert fake.kwargs["language"] == "ko"
-    assert "응급실" in fake.kwargs["initial_prompt"]
+    assert (result.last_sequence, result.text, result.confidence, result.calibrated) == (1, "안녕하세요", None, False)
+    request = api.calls[0]
+    assert request["model"] == "gpt-4o-transcribe"
+    assert request["language"] == "ko"
+    assert "응급실" in request["prompt"]
+    assert request["file"][0] == "input.wav"
+    with wave.open(BytesIO(request["file"][1]), "rb") as wav:
+        assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 16_000)
     with pytest.raises(InvalidStateError):
         session.feed(audio(2))
     session.close()
     session.close()
-    with pytest.raises(InvalidStateError):
+
+
+def test_webm_is_forwarded_without_reencoding() -> None:
+    api = FakeTranscriptions("")
+    session = OpenAISpeechRecognizer(client=fake_client(api)).open(CTX)
+    session.feed(audio(encoding=AudioEncoding.WEBM_OPUS, content=b"webm"))
+    session.finalize()
+    assert api.calls[0]["file"] == ("input.webm", b"webm")
+
+
+def test_raw_opus_is_unsupported() -> None:
+    session = OpenAISpeechRecognizer(client=fake_client(FakeTranscriptions())).open(CTX)
+    with pytest.raises(UnsupportedFormatError):
+        session.feed(audio(encoding=AudioEncoding.OPUS))
+
+
+def test_changed_audio_format_is_invalid() -> None:
+    session = OpenAISpeechRecognizer(client=fake_client(FakeTranscriptions())).open(CTX)
+    session.feed(audio())
+    changed = AudioChunkInput(2, NOW, AudioEncoding.PCM_S16LE, 8_000, 1, 20, b"\x00\x00", "ko-KR")
+    with pytest.raises(InvalidInputError):
+        session.feed(changed)
+
+
+def test_unaligned_pcm_is_invalid_at_finalize() -> None:
+    session = OpenAISpeechRecognizer(client=fake_client(FakeTranscriptions())).open(CTX)
+    session.feed(audio(content=b"x"))
+    with pytest.raises(InvalidInputError):
         session.finalize()
 
 
-def test_empty_result_has_no_invented_confidence() -> None:
-    session = WhisperSpeechRecognizer(model=FakeWhisper([])).open(CTX)
-    session.feed(audio())
-    result = session.finalize()
-    assert result.text == "" and result.confidence is None and not result.calibrated
-
-
-@pytest.mark.parametrize("locale", ["ko-KR", "ko_KR"])
-def test_locale_is_normalized_on_first_feed(locale: str) -> None:
-    fake = FakeWhisper([])
-    session = WhisperSpeechRecognizer(model=fake, supported_languages={"ko"}).open(CTX)
-    session.feed(audio(locale=locale))
-    session.finalize()
-    assert fake.kwargs["language"] == "ko"
-
-
-@pytest.mark.parametrize("locale", ["und", "kor"])
-def test_unsupported_locale_fails_on_first_feed(locale: str) -> None:
-    session = WhisperSpeechRecognizer(model=FakeWhisper(), supported_languages={"ko", "en"}).open(CTX)
-    with pytest.raises(UnsupportedFormatError):
-        session.feed(audio(locale=locale))
-
-
-def test_close_from_other_thread_interrupts_segment_consumption() -> None:
+def test_close_during_api_call_discards_result() -> None:
     entered = threading.Event()
     release = threading.Event()
 
-    def segments():
-        entered.set()
-        yield SimpleNamespace(text="one", avg_logprob=-0.1, start=0, end=1)
-        release.wait(2)
-        yield SimpleNamespace(text="two", avg_logprob=-0.1, start=1, end=2)
+    class BlockingTranscriptions(FakeTranscriptions):
+        def create(self, **kwargs):
+            entered.set()
+            release.wait(2)
+            return SimpleNamespace(text="late")
 
-    session = WhisperSpeechRecognizer(model=FakeWhisper(segments())).open(CTX)
+    session = OpenAISpeechRecognizer(client=fake_client(BlockingTranscriptions())).open(CTX)
     session.feed(audio())
     outcome = []
-    worker = threading.Thread(target=lambda: _capture(outcome, session.finalize))
+
+    def finalize():
+        try:
+            outcome.append(session.finalize())
+        except BaseException as exc:
+            outcome.append(exc)
+
+    worker = threading.Thread(target=finalize)
     worker.start()
     assert entered.wait(1)
     session.close()
@@ -102,69 +122,7 @@ def test_close_from_other_thread_interrupts_segment_consumption() -> None:
     assert isinstance(outcome[0], InvalidStateError)
 
 
-def test_close_while_waiting_for_inference_lock_skips_transcribe() -> None:
-    fake = FakeWhisper()
-    engine = WhisperSpeechRecognizer(model=fake)
-    session = engine.open(CTX)
-    session.feed(audio())
-    engine._inference_lock.acquire()
-    outcome = []
-    worker = threading.Thread(target=lambda: _capture(outcome, session.finalize))
-    worker.start()
-    try:
-        # active_lock being held proves finalize has passed its entry checks.
-        for _ in range(100):
-            if session._active_lock.locked():
-                break
-            threading.Event().wait(0.01)
-        assert session._active_lock.locked()
-        session.close()
-    finally:
-        engine._inference_lock.release()
-    worker.join(2)
-    assert isinstance(outcome[0], InvalidStateError)
-    assert fake.kwargs is None
-
-
-def test_close_during_feed_releases_decoder_buffers() -> None:
-    session = WhisperSpeechRecognizer(model=FakeWhisper()).open(CTX)
-    entered = threading.Event()
-    release = threading.Event()
-    original_feed = session._decoder.feed
-
-    def blocking_feed(chunk):
-        entered.set()
-        release.wait(2)
-        original_feed(chunk)
-
-    session._decoder.feed = blocking_feed
-    worker = threading.Thread(target=lambda: session.feed(audio()))
-    worker.start()
-    assert entered.wait(1)
-    session.close()
-    release.set()
-    worker.join(2)
-    assert not worker.is_alive()
-    assert session._decoder._pcm == []
-
-
-def _capture(outcome, call):
-    try:
-        outcome.append(call())
-    except BaseException as exc:
-        outcome.append(exc)
-
-
-def test_model_load_failure_is_contract_error(monkeypatch) -> None:
-    import builtins
-
-    original = builtins.__import__
-
-    def fail(name, *args, **kwargs):
-        if name == "ctranslate2":
-            raise RuntimeError("unavailable")
-        return original(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", fail)
+def test_missing_key_is_model_unavailable(monkeypatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(ModelUnavailableError):
-        WhisperSpeechRecognizer()
+        OpenAISpeechRecognizer()
