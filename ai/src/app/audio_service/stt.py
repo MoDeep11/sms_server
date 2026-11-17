@@ -1,170 +1,217 @@
-"""faster-whisper implementation of the common speech recognition contract."""
-
-from __future__ import annotations
-
-import math
+import io
+import os
 import threading
-from collections.abc import Iterable
-from typing import Any
+import wave
 
-from app.interfaces import (
+from openai import OpenAI, APIError, APITimeoutError
+
+
+from ..interfaces import (
     AudioChunkInput,
+    AudioEncoding,
+    InvalidInputError,
     InvalidStateError,
     ModelUnavailableError,
+    ProcessingTimeoutError,
     RequestContext,
+    SpeechRecognitionSession,
+    SpeechRecognizer,
     Transcript,
     UnsupportedFormatError,
 )
 
-from .audio_decode import AudioStreamDecoder
 
 MEDICAL_PROMPT = (
     "응급실 접수 대화입니다. 머리, 배, 가슴, 허리, 다리, 팔, "
-    "아프다, 통증, 두통, 복통, 흉통, 어지러움, 구토, 설사, 발열, 열, "
+    "아프다, 통증, 두통, 복통, 흉통, 어지러움, 구토, 설사, 발열, "
     "기침, 호흡곤란, 숨이 차다, 골절, 출혈, 화상, 알레르기, "
     "약, 처방, 주사, 수술, 혈압, 당뇨, 천식, 임신"
 )
-DEFAULT_SUPPORTED_LANGUAGES = frozenset(
-    "af am ar as az ba be bg bn bo br bs ca cs cy da de el en es et eu fa fi fo fr gl gu ha haw he hi hr ht hu hy id is it ja jw ka kk km kn ko la lb ln lo lt lv mg mi mk ml mn mr ms mt my ne nl nn no oc pa pl ps pt ro ru sa sd si sk sl sn so sq sr su sv sw ta te tg th tk tl tr tt uk ur uz vi yi yo zh".split()
-)
 
 
-class WhisperSpeechRecognizer:
-    def __init__(
+class OpenAISpeechRecognizer(SpeechRecognizer):
+    """프로세스에서 공유하는 STT 엔진."""
+
+    def __init__(self) -> None:
+        api_key = os.getenv("OPENAI_API_KEY")
+
+        if not api_key:
+            raise ModelUnavailableError(
+                "OPENAI_API_KEY 환경변수가 설정되지 않았습니다."
+            )
+
+        self._client = OpenAI(
+            api_key=api_key,
+            timeout=60.0,
+            max_retries=0,
+        )
+        self._model = os.getenv(
+            "OPENAI_STT_MODEL",
+            "gpt-4o-transcribe",
+        )
+
+
+    def open(
         self,
-        model_size: str = "small",
-        device: str | None = None,
-        compute_type: str | None = None,
-        *,
-        model: Any | None = None,
-        supported_languages: set[str] | frozenset[str] | None = None,
-    ) -> None:
+        ctx: RequestContext,
+    ) -> SpeechRecognitionSession:
+        return OpenAISpeechRecognitionSession(self)
+
+    def transcribe(
+        self,
+        filename: str,
+        audio: bytes,
+        locale: str,
+        domain_context: str | None,
+    ) -> str:
+        prompt = MEDICAL_PROMPT
+
+        if domain_context:
+            prompt += "\n대화 문맥: " + domain_context
+
+        language = locale.replace("_", "-").split("-")[0].lower()
+
         try:
-            if model is None:
-                import ctranslate2
-                from faster_whisper import WhisperModel
+            result = self._client.audio.transcriptions.create(
+                model=self._model,
+                file=(filename, audio),
+                language=language,
+                prompt=prompt,
+            )
+        except APITimeoutError as exc:
+            raise ProcessingTimeoutError(
+                "STT API 요청 시간이 초과되었습니다."
+            ) from exc
+        except APIError as exc:
+            # 외부 API 실패. 키나 음성 내용은 오류 메시지에 넣지 않는다.
+            raise ModelUnavailableError(
+                "STT API 호출에 실패했습니다."
+            ) from exc
 
-                cuda = ctranslate2.get_cuda_device_count() > 0
-                device = device or ("cuda" if cuda else "cpu")
-                compute_type = compute_type or ("float16" if device == "cuda" else "int8")
-                model = WhisperModel(model_size, device=device, compute_type=compute_type)
-                if supported_languages is None:
-                    supported_languages = _model_languages(model)
-            self._model = model
-        except Exception as exc:
-            raise ModelUnavailableError(f"failed to load Whisper model: {exc}") from exc
-        self.model_size = model_size
-        self.device = device
-        self.compute_type = compute_type
-        self.supported_languages = frozenset(supported_languages or DEFAULT_SUPPORTED_LANGUAGES)
-        self._inference_lock = threading.Lock()
-
-    def open(self, ctx: RequestContext) -> "WhisperSpeechRecognitionSession":
-        return WhisperSpeechRecognitionSession(self._model, self._inference_lock, self.supported_languages)
+        return result.text.strip()
 
 
-class WhisperSpeechRecognitionSession:
-    def __init__(self, model: Any, inference_lock: threading.Lock, supported_languages: frozenset[str]) -> None:
-        self._model = model
-        self._inference_lock = inference_lock
-        self._decoder = AudioStreamDecoder()
-        self._last_sequence = 0
-        self._language: str | None = None
-        self._domain_context: str | None = None
-        self._supported_languages = supported_languages
-        self._closed = threading.Event()
+class OpenAISpeechRecognitionSession(SpeechRecognitionSession):
+    """RPC 요청마다 별도로 생성되는 STT 세션."""
+
+    def __init__(self, engine: OpenAISpeechRecognizer) -> None:
+        self._engine = engine
+        self._lock = threading.Lock()
+        self._closed = False
         self._finalized = False
-        self._active_lock = threading.Lock()
 
-    def _ensure_open(self) -> None:
-        if self._closed.is_set() or self._finalized:
-            raise InvalidStateError("speech recognition session is no longer active")
+        self._buffer = bytearray()
+        self._first_chunk: AudioChunkInput | None = None
+        self._last_sequence = 0
+
+        # 메모리 사용량 제한. 필요하면 팀 입력 제한에 맞춰 조정한다.
+        self._max_bytes = 20 * 1024 * 1024
+
+    def _require_active(self) -> None:
+        if self._closed:
+            raise InvalidStateError("이미 종료된 STT 세션입니다.")
+
+        if self._finalized:
+            raise InvalidStateError("이미 finalize된 STT 세션입니다.")
 
     def feed(self, chunk: AudioChunkInput) -> None:
-        self._ensure_open()
-        with self._active_lock:
-            try:
-                self._ensure_open()
-                language = _whisper_language(chunk.locale)
-                if language not in self._supported_languages:
-                    raise UnsupportedFormatError(f"Whisper does not support locale {chunk.locale!r}")
-                self._language = language
-                self._decoder.feed(chunk)
-                self._last_sequence = chunk.sequence
-                self._domain_context = chunk.domain_context
-            finally:
-                if self._closed.is_set():
-                    self._release_buffers()
+        with self._lock:
+            self._require_active()
+
+            # WEBM_OPUS는 청크를 합친 뒤 하나의 WebM으로 보낸다.
+            # 컨테이너 없는 OPUS는 별도의 디코더가 필요하므로 미지원.
+            if chunk.encoding not in (
+                AudioEncoding.WEBM_OPUS,
+                AudioEncoding.PCM_S16LE,
+            ):
+                raise UnsupportedFormatError(
+                    "현재 STT는 WEBM_OPUS와 PCM_S16LE만 지원합니다."
+                )
+
+            first = self._first_chunk
+
+            if first is not None:
+                if (
+                    chunk.encoding != first.encoding
+                    or chunk.sample_rate_hz != first.sample_rate_hz
+                    or chunk.channels != first.channels
+                ):
+                    raise InvalidInputError(
+                        "한 요청 안에서 음성 형식이 변경되었습니다."
+                    )
+
+            if len(self._buffer) + len(chunk.content) > self._max_bytes:
+                raise InvalidInputError(
+                    "STT 입력 음성 크기 제한을 초과했습니다."
+                )
+
+            if first is None:
+                self._first_chunk = chunk
+
+            self._buffer.extend(chunk.content)
+            self._last_sequence = chunk.sequence
 
     def finalize(self) -> Transcript:
-        self._ensure_open()
-        with self._active_lock:
-            try:
-                self._ensure_open()
-                self._finalized = True
-                audio = self._decoder.finish()
-                prompt = MEDICAL_PROMPT
-                if self._domain_context:
-                    prompt = f"{prompt}\n상황: {self._domain_context}"
-                kwargs = {
-                    "beam_size": 5,
-                    "language": self._language or "ko",
-                    "vad_filter": True,
-                    "vad_parameters": {"min_silence_duration_ms": 500},
-                    "initial_prompt": prompt,
-                }
-                with self._inference_lock:
-                    if self._closed.is_set():
-                        raise InvalidStateError("speech recognition was cancelled")
-                    segments, _ = self._model.transcribe(audio, **kwargs)
-                    consumed = list(self._consume_segments(segments))
-                text = " ".join(text for text, _, _ in consumed if text).strip()
-                confidence = _confidence(consumed)
-                return Transcript(self._last_sequence, text, confidence, calibrated=False)
-            finally:
-                if self._closed.is_set():
-                    self._release_buffers()
+        with self._lock:
+            self._require_active()
 
-    def _consume_segments(self, segments: Iterable[Any]):
-        for segment in segments:
-            if self._closed.is_set():
-                raise InvalidStateError("speech recognition was cancelled")
-            text = str(getattr(segment, "text", "")).strip()
-            logprob = getattr(segment, "avg_logprob", None)
-            duration = max(0.0, float(getattr(segment, "end", 0.0)) - float(getattr(segment, "start", 0.0)))
-            yield text, logprob, duration
+            if self._first_chunk is None:
+                raise InvalidStateError("수신한 음성 청크가 없습니다.")
+
+            self._finalized = True
+
+            # close가 다른 스레드에서 버퍼를 비워도 안전하도록 복사한다.
+            audio = bytes(self._buffer)
+            first = self._first_chunk
+            last_sequence = self._last_sequence
+
+            self._buffer.clear()
+            self._first_chunk = None
+
+        if first.encoding is AudioEncoding.PCM_S16LE:
+            frame_size = 2 * first.channels
+
+            if len(audio) % frame_size != 0:
+                raise InvalidInputError(
+                    "PCM 데이터 크기가 채널·샘플 크기와 맞지 않습니다."
+                )
+
+            wav_buffer = io.BytesIO()
+
+            with wave.open(wav_buffer, "wb") as wav_file:
+                wav_file.setnchannels(first.channels)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(first.sample_rate_hz)
+                wav_file.writeframes(audio)
+
+            audio = wav_buffer.getvalue()
+            filename = "input.wav"
+        else:
+            filename = "input.webm"
+
+        # close가 이미 호출됐다면 API 요청을 시작하지 않는다.
+        with self._lock:
+            if self._closed:
+                raise InvalidStateError("이미 종료된 STT 세션입니다.")
+
+        # API 호출 중에는 세션 lock을 잡지 않는다.
+        # 따라서 다른 스레드에서 close를 즉시 호출할 수 있다.
+        text = self._engine.transcribe(
+            filename=filename,
+            audio=audio,
+            locale=first.locale,
+            domain_context=first.domain_context,
+        )
+
+        return Transcript(
+            last_sequence=last_sequence,
+            text=text,
+            confidence=None,
+            calibrated=False,
+        )
 
     def close(self) -> None:
-        self._closed.set()
-        # Do not wait for a running native inference. It observes the event between segments.
-        if self._active_lock.acquire(blocking=False):
-            try:
-                self._release_buffers()
-            finally:
-                self._active_lock.release()
-
-    def _release_buffers(self) -> None:
-        self._decoder.close()
-
-
-def _whisper_language(locale: str) -> str:
-    # Whisper accepts ISO-639-1 language codes. Region subtags are intentionally removed.
-    language = locale.strip().replace("_", "-").split("-", 1)[0].lower()
-    return language or "ko"
-
-
-def _model_languages(model: Any) -> frozenset[str]:
-    languages = getattr(model, "supported_languages", None)
-    if languages:
-        return frozenset(languages)
-    from faster_whisper.tokenizer import _LANGUAGE_CODES
-
-    return frozenset(_LANGUAGE_CODES)
-
-
-def _confidence(segments: list[tuple[str, Any, float]]) -> float | None:
-    weighted = [(float(logprob), duration) for _, logprob, duration in segments if logprob is not None and duration > 0]
-    if not weighted:
-        return None
-    mean = sum(value * weight for value, weight in weighted) / sum(weight for _, weight in weighted)
-    return min(1.0, max(0.0, math.exp(mean)))
+        with self._lock:
+            self._closed = True
+            self._buffer.clear()
+            self._first_chunk = None

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from pathlib import Path
+from dotenv import load_dotenv
 import signal
 
 import grpc
@@ -46,23 +48,26 @@ def create_server(
 
 def _default_modules() -> PipelineModules:
     backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
+
     if backend == "mock":
         return PipelineModules(*default_mock_modules())
+
     if backend != "real":
         raise ValueError("AI_AUDIO_BACKEND must be 'mock' or 'real'")
 
-    # Keep model frameworks out of grpc_main's import path. Engines load only when
-    # a server is explicitly assembled with the real audio backend.
-    from app.audio_service.stt import WhisperSpeechRecognizer
-    from app.audio_service.tts import XttsSpeechSynthesizer
+    from app.audio_service.stt import OpenAISpeechRecognizer
+    from app.audio_service.tts import OpenAISpeechSynthesizer
 
     landmarks, sign, _, sentence, _ = default_mock_modules()
-    speech = WhisperSpeechRecognizer(
-        model_size=os.getenv("STT_MODEL_SIZE", "small"),
-        device=os.getenv("STT_DEVICE") or None,
-        compute_type=os.getenv("STT_COMPUTE_TYPE") or None,
+
+    return PipelineModules(
+        landmarks,
+        sign,
+        OpenAISpeechRecognizer(),
+        sentence,
+        OpenAISpeechSynthesizer(),
     )
-    return PipelineModules(landmarks, sign, speech, sentence, XttsSpeechSynthesizer())
+
 
 
 async def serve() -> None:
