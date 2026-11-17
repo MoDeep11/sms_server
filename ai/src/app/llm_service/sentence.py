@@ -148,4 +148,3 @@ class OpenAISentenceGenerator:
             getattr(usage, "total_tokens", None),
         )
         return GeneratedSentence(sentence, hypothesis.glosses)
-    AiModuleError,
