@@ -86,3 +86,7 @@ docker-compose.override.yml
 # Local archive: preserved on disk, excluded from version control.
 /cv_ai_ignore/
 .pytest_cache/
+
+ai/assets/*.wav
+ai/benchmarks/out/
+ai/benchmarks/results/

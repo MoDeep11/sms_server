@@ -1,6 +1,10 @@
-# CV 내부 서비스 연결 안내
+# Backend ↔ AI 내부 서비스 계약 안내
 
-## 2026-11-18 native15 기본 모델
+이 저장소의 `contracts/`에는 서로 다른 두 내부 gRPC 계약이 들어있다. CV(수어 인식) 서비스는 `proto/cv/v1/cv_service.proto` (`sms.cv.v1`)를, BE-AI 번역 서비스는 `proto/sms/ai/v1/sms_ai.proto` (별도 client-streaming 계약)를 사용한다.
+
+## CV 내부 서비스 연결 안내 (`cv/v1`)
+
+### 2026-11-18 native15 기본 모델
 
 최신 배포 자산과 설치 방법은 [sign_recognition 안내](../ai/sign_recognition/README.md)를 따른다. 현재 기본 모델은 TCN seed 123이며 입력과 모델 시간축은 모두 15fps다. 준비된 best.pt와 inference_profile.json의 해시가 일치해야 한다.
 
@@ -8,27 +12,27 @@
 
 요청·응답의 기존 필드 번호와 enum 값은 유지한다. 실제 JPEG 스트리밍 검증 범위는 [검증 기록](../ai/sign_recognition/results/verification.json)에 있다.
 
-## 기존 계약 세부 사항
+### 기존 계약 세부 사항
 
 `proto/cv/v1/cv_service.proto`는 backend↔CV 내부 gRPC 계약 `sms.cv.v1`이다. 공통 STOMP/Protobuf 외부 API의 대체 구현이 아니다. **backend 코드는 이번 작업에서 수정하지 않았다.** 프론트·backend 공통 봉투, 인증, DB 저장/ACK, LLM/TTS는 각 담당자가 연결한다.
 
 현재 TCN seed42를 한 번 로드해 공유하고, JPEG 추출과 문장별 상태는 독립 관리한다. 보정·가중치 파일을 변경하지 않았다. Python bindings는 `ai/src/cv_pipeline/proto/cv/v1/`에 포함돼 있다. Java 클래스는 package `com.sms.cv.v1`로 생성하면 된다. 다른 언어의 생성/실서비스 연동은 해당 담당자의 검증이 필요하다.
 
-## 설치·실행
+### 설치·실행
 
 저장소 루트, Python 3.10~3.12 기준이다. 모델 가중치는 Git 제외이므로 기존 서버 자산 또는 별도 전달 파일이 필요하다.
 
 ```bash
 python3 -m venv .venv-service
 source .venv-service/bin/activate
-python -m pip install -e './ai[service]'
+python -m pip install -r ai/requirements-cv.txt
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```
 
 현재 개발 환경에서는 다음처럼 실행할 수 있다.
 
 ```bash
-PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.cv_service
+PYTHONPATH=ai/src:ai .venv/bin/python -m cv_pipeline.cv_service
 ```
 
 - 기본 모델: `ai/artifacts/sentence-tcn-gpu-benchmark-v1/runs/tcn/seed-42/best.pt`.
@@ -41,13 +45,13 @@ PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.cv_service
 계약 재생성은 runtime 설치와 분리한다.
 
 ```bash
-python -m pip install -e './ai[proto]'
+python -m pip install -r ai/requirements-cv-dev.txt
 python ai/scripts/generate_cv_proto.py
 ```
 
 `grpcio-tools==1.62.3`으로 생성해 protobuf4와 호환한다. 생성 파일을 직접 수정하지 않는다.
 
-## RPC와 메시지 순서
+### RPC와 메시지 순서
 
 `Health(HealthRequest) → HealthResponse`는 readiness·모델/profile hash를 반환한다. 서버가 실제 checkpoint/profile을 읽지 못하면 실행 시작에 실패한다.
 
@@ -69,7 +73,7 @@ backend의 global sequence에는 음성/텍스트/다른 CONTROL도 있으므로
 
 세션은 해당 RPC stream에 귀속된다. 다른 live stream의 동일 session_id는 SESSION_CONFLICT다. 연결 종료 시 미완료 문장은 취소·정리한다. reconnect/restart 복구는 backend에 보존된 원본 JPEG 전체를 순서대로 재생하는 방식이다. 메모리 상태의 자동 복구를 지원한다고 가정하지 않는다.
 
-## Backend 공통 API 매핑
+### Backend 공통 API 매핑
 
 | 외부 요청/응답 | 내부 CV 계약 | 담당자 적용 사항 |
 |---|---|---|
@@ -87,7 +91,7 @@ API의 `payload.nonManualFeaturesEnabled`는 **질문 분류기 스위치**로 �
 
 PAUSE/RESUME는 활성 문장 없이 실행한다. CHANGE_MODE는 backend가 현재 문장을 flush/cancel한 뒤 라우팅을 바꾼다. CV 내부 계약에는 음성 모드나 MODE 전환 메시지를 추가하지 않았다.
 
-## confidence·FALLBACK·표정 calibration
+### confidence·FALLBACK·표정 calibration
 
 protobuf optional 필드는 **미설정과 false/0을 구분**해야 한다. Java는 `hasConfidence()/hasIsQuestion()`, Python은 `HasField()`를 사용한다. 정상 MediaPipe 추론은 confidence를 제공하며, 입력 거절/질문 비활성 등 실제 계산 불가 경우에 optional 미설정을 사용한다. 수신 기본값 0/false를 미제공의 대체값으로 쓰지 않는다.
 
@@ -101,7 +105,7 @@ capability는 `camera_confidence_calibrated=false`, `automatic_camera_finalizati
 
 질문 모델은 별도 얼굴 분류기이며 기존 Test F1=45.45%다. 질문 어미를 강제로 결정하는 신호로 사용하지 않는다. 사용자 개인 표정 calibration은 구현하지 않았고 `personal_expression_calibration=false`로 광고한다. 가짜 CALIBRATION_PROGRESS/100% 이벤트를 보내지 않는다.
 
-## 제한·중간 결과·취소
+### 제한·중간 결과·취소
 
 제한은 `ai/config/cv-service-limits.json`에 있다. 기본은 한 stream당 세션/receipt 최대4개, 세션당 총 문장32개·요청4096개, 활성 문장1개, 문장450프레임/30초/64MiB, JPEG1MiB, gRPC 메시지4MiB, 최대1920×1080, reorder30프레임/decoded32MiB, 유휴 TTL60초다. 서버 최대8streams, 추출/결과 pool 각4개, 모델 동시 추론1개·대기 포함8개 제한이다. 종료 기록도 bounded cache에 남으므로 한도에 도달하면 새 session/stream을 사용한다.
 
@@ -113,12 +117,12 @@ preview는 기본 false다. 별도 limits JSON에서 `preview_enabled=true`로 �
 
 FLUSH 뒤 preview는 폐기하고, 취소 뒤 늦은 최종 결과도 내보내지 않는다. 실행 중 native 추출/모델 호출 자체를 강제 중단하지는 못한다. deadline/cancel 이후 결과를 버리고 호출이 반환되면 자원을 정리한다. 5초 final timeout은 처리 제한이며 3초 서비스 SLO 달성의 증거가 아니다.
 
-## 로컬 검증과 실행 예제
+### 로컬 검증과 실행 예제
 
 서비스를 띄운 터미널과 별도 터미널에서:
 
 ```bash
-PYTHONPATH=ai/src .venv/bin/python ai/scripts/replay_cv_stream.py \
+PYTHONPATH=ai/src:ai .venv/bin/python ai/scripts/replay_cv_stream.py \
   --video /path/to/sentence.mp4 --output /tmp/cv-replay.json
 ```
 
@@ -127,10 +131,89 @@ PYTHONPATH=ai/src .venv/bin/python ai/scripts/replay_cv_stream.py \
 실제 서버를 임시 포트에 띄워 자동 종료까지 시험:
 
 ```bash
-PYTHONPATH=ai/src .venv/bin/python ai/scripts/smoke_cv_service.py \
+PYTHONPATH=ai/src:ai .venv/bin/python ai/scripts/smoke_cv_service.py \
   --video /path/to/sentence.mp4 --output /tmp/cv-smoke.json
 ```
 
-로컬 보관 자료가 있는 환경의 개발 회귀 검사는 `PYTHONPATH=ai/src .venv/bin/python -m pytest -q cv_ai_ignore/tests cv_ai_ignore/ai/tests`다. loopback port를 사용할 수 있는 환경에서 실행한다. `cv_ai_ignore/`는 Git 제외이므로 새 clone에는 회귀 검사 소스가 없다. 원본 보관 자료가 필요하다. 가중치가 없으면 실제 TCN 보존 검사는 skip될 수 있다.
+로컬 보관 자료가 있는 환경의 개발 회귀 검사는 `PYTHONPATH=ai/src:ai .venv/bin/python -m pytest -q cv_ai_ignore/tests cv_ai_ignore/ai/tests`다. loopback port를 사용할 수 있는 환경에서 실행한다. `cv_ai_ignore/`는 Git 제외이므로 새 clone에는 회귀 검사 소스가 없다. 원본 보관 자료가 필요하다. 가중치가 없으면 실제 TCN 보존 검사는 skip될 수 있다.
 
 [구현/평가 기록](../ai/config/cv-service-verification.json)에 근거를 남긴다. 현재 기록은 한 MP4의 실행 검사이며 새로운 인식 정확도 벤치마크나 다중 사용자 부하 보장이 아니다. STOMP converter·Java/TypeScript binding·DB ACK·LLM/TTS·외부 전체 API 왕복은 backend/frontend 담당자의 연동 확인이 남아 있다.
+## BE–AI 번역 계약 (`sms/ai/v1`)
+
+`proto/sms/ai/v1/sms_ai.proto`는 Backend가 입력 요청(`request_id`) 단위 미디어를 AI에 보내고 최종 결과 하나를 받는 client-streaming gRPC 계약이다. 외부 WebSocket ACK와 합성 음성 URL 생성은 Backend 책임이다.
+
+### 흐름
+
+```text
+FE ─VIDEO_CHUNK(0.2초)─▶ BE ─DB 저장·ACK─▶ AI (청크 즉시 전달)
+FE ─COMMIT─────────────▶ BE ─Commit + half-close─▶ AI 최종 처리 ─▶ StreamResponse 1개
+```
+
+### 스트림과 입력 요청
+
+- 입력 요청 하나마다 `TranslateStream` 호출 한 번을 사용한다. `commit`은 FE 입력 구간의 종료 신호이며 BE는 문장 경계를 판단하지 않는다. 메시지 순서는 `start_request` 하나 → 해당 모드 청크(`sequence` 1부터 1씩 증가) → `commit` 하나 → BE half-close다.
+- 같은 통역 세션의 여러 입력 요청은 각각 다른 스트림이다. 앞 입력 요청의 응답을 기다리는 동안 다음 입력 요청의 스트림을 열 수 있다. MVP에서는 한 세션에서 입력을 받는 요청이 한 번에 하나다.
+- `locale`·`domain_context`는 proto처럼 청크마다 온다. AI 오케스트레이터가 입력 요청의 첫 청크 값으로 고정해 모든 모듈에 넘긴다. 이후 청크에 다른 값이 오면 오류로 보지 않고 경고 로그를 남긴 뒤 무시한다. `StartRequest`에는 `mode`만 있다.
+- 응답은 `final_result`, `fallback_result`, `error` 중 정확히 하나다.
+- AI는 청크를 모아 두거나 도착할 때마다 MediaPipe 추출 같은 처리를 미리 할 수 있다. 이는 AI 내부 선택이며 계약에는 영향이 없다. COMMIT부터 결과까지 3초 목표를 위해 미리 처리하는 방식을 권장한다.
+
+### 오류와 중단
+
+- 순서 위반은 `INVALID_MESSAGE`와 `retryable=true`로 응답한다. 첫 메시지가 `start_request`가 아닌 경우, `start_request`나 `commit`이 두 번 온 경우, sequence가 건너뛰거나 중복되거나 역전된 경우, commit 뒤 메시지가 온 경우, `last_sequence` 불일치, 청크 없이 commit, commit 없는 half-close, 스트림 안에서 `session_id` 또는 `request_id`가 바뀌는 경우, `payload`가 비어 있는 경우, `start_request.mode`나 `commit.reason`이 `UNSPECIFIED`인 경우가 이에 해당한다.
+- 모드와 청크 종류가 다르면 `MODE_INPUT_MISMATCH`다.
+- AI는 오류를 발견하면 commit 전이라도 바로 오류 응답을 보내고 RPC를 끝낼 수 있다. BE는 응답을 받으면 더 보내지 않는다.
+- BE가 FE 연결 끊김이나 자체 처리 제한 시간 초과로 처리를 중단할 때는 RPC를 cancel한다. AI는 처리를 멈추고 응답하지 않는다.
+- gRPC status가 OK가 아닌 값은 응답 메시지를 만들 수 없는 경우에만 쓴다. 동시 스트림 한도는 `RESOURCE_EXHAUSTED`, 서버 종료는 `UNAVAILABLE`, 예상하지 못한 오류는 `INTERNAL`이다. 애플리케이션 오류는 status OK와 `error` 응답으로 보낸다.
+- 처리 제한 시간은 BE가 판단한다. 입력 요청 길이가 달라 호출 시작 시점의 짧은 deadline은 사용하지 않는다. BE는 commit 시점부터 설정 시간이 지나면 RPC를 cancel하고 FE에 `PROCESSING_TIMEOUT`을 보낸다. 성능 목표는 COMMIT부터 결과까지 3초 이내다.
+
+`TranslationError.code`는 다음 값 중 하나다.
+
+| code | 의미 | retryable |
+| --- | --- | --- |
+| `INVALID_MESSAGE` | 필드 누락, 순서 위반 등 | true |
+| `INVALID_MEDIA` | JPEG·오디오 디코딩 실패 | false |
+| `UNSUPPORTED_MEDIA_FORMAT` | 지원하지 않는 인코딩·fps·해상도 | false |
+| `MODE_INPUT_MISMATCH` | 모드와 입력 종류 불일치 | false |
+| `MODEL_UNAVAILABLE` | 모델 로드 실패, 외부 LLM API 장애 | true |
+| `PROCESSING_TIMEOUT` | AI 내부 모듈이 자체 제한 시간 초과 | true |
+| `INTERNAL_ERROR` | 그 밖의 오류 | false |
+
+### 재전송
+
+- 응답 전에 `UNAVAILABLE` 등으로 스트림이 끊기면 BE는 새 스트림을 열고 같은 `request_id`로 `start_request`부터 DB의 청크 1..n을 다시 보낸다. FE `COMMIT`을 이미 받은 입력 요청이면 commit도 보낸다.
+- AI는 스트림 사이에 상태를 남기지 않는다. 새 스트림의 같은 `request_id`도 처음부터 다시 처리한다.
+- 이 방식은 RPC 간 중복 추론을 막는 exactly-once 실행을 보장하지 않는다. BE는 중복 결과 저장과 FE 중복 응답을 막도록 요청 상태를 관리한다.
+
+### Fallback과 신뢰도
+
+- `confidence`는 선택이다. 모델이 제공하지 않으면 비워 두며 BE는 값을 지어내지 않는다.
+- `LOW_CONFIDENCE`는 보정된 신뢰도가 있고 기준값이 설정됐을 때만 쓴다. 후보 기준값은 0.60이지만 모델별 보정을 확인하기 전까지 기본은 꺼짐이다.
+- 인식 결과가 비었거나 입력 품질이 나빠 결과를 만들 수 없으면 `POOR_INPUT_QUALITY`다.
+- `FallbackResult.message`는 기본 안내 문구이며 FE에 보낼 최종 문구는 BE가 정할 수 있다.
+- `confidence`는 `float`(단정밀도)다. 0.95가 0.949999988…로 바뀌므로 BE는 FE JSON에 넣기 전에 소수 셋째 자리로 반올림한다. 기준값 비교는 AI 한 곳에서만 하며 BE는 다시 비교하지 않는다.
+
+### 파이프라인과 크기
+
+- SIGN_TO_SPEECH: JPEG → MediaPipe → CV(gloss) → LLM(자연어 문장) → TTS(WAV). `FinalResult.text`는 LLM 문장이며 gloss는 응답에 넣지 않는다.
+- SPEECH_TO_TEXT: Audio → STT. `speech`는 채우지 않는다.
+- 생성되는 Java 클래스 중 `VideoChunk`, `AudioChunk`, `VideoFrame`, `FinalResult`, `FallbackResult`, `TranslationMode`는 BE `translation.protocol`·`shared`의 클래스와 이름이 같다. BE 매퍼에서는 import alias(예: `import modeep.contracts.ai.v1.VideoChunk as GrpcVideoChunk`)를 쓴다.
+- 요청·응답의 단일 메시지 최대 크기는 STOMP와 같은 8 MiB이며 양쪽 채널 옵션을 동일하게 설정한다.
+- AI가 중간 결과를 보내지 않으므로 BE는 FE에 `PARTIAL`을 보내지 않는다. FE 명세도 이에 맞춰 조정해야 한다.
+
+팀 API 명세서와 달리 buf STANDARD를 위해 enum 값에 enum 이름 접두사를 붙인다. TTS는 입력용 `AudioEncoding`을 재사용하지 않고 WAV만 가진 `SpeechEncoding`을 쓴다. 서비스가 명세의 `StreamRequest`와 `StreamResponse` 이름을 유지하므로 buf의 `RPC_REQUEST_STANDARD_NAME`, `RPC_RESPONSE_STANDARD_NAME` 규칙만 예외로 둔다.
+
+### Mock AI 서버 로컬 실행
+
+AI 서버는 `grpc.aio` 기반이며 기본적으로 Mock CV·STT·LLM·TTS 구현을 사용한다. 따라서 모델이나 GPU 없이 두 번역 모드의 전체 gRPC 흐름을 확인할 수 있다.
+
+```bash
+cd ai
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+./scripts/generate_proto.sh
+PYTHONPATH=src:src/app/generated .venv/bin/python -m app.grpc_main
+```
+
+기본 주소는 `0.0.0.0:50051`이며 `GRPC_HOST`, `GRPC_PORT`, `LOG_LEVEL`로 변경한다. 동시 스트림 수는 `MAX_CONCURRENT_STREAMS`로 설정하며 기본값은 32다. 한도를 넘으면 gRPC `RESOURCE_EXHAUSTED`를 반환한다. 보정된 confidence에 대한 낮은 신뢰도 fallback은 기본적으로 꺼져 있고, `LOW_CONFIDENCE_THRESHOLD=0.60`처럼 설정하면 활성화된다.
+
+테스트는 생성 코드가 준비된 상태에서 `cd ai && .venv/bin/pytest`로 실행한다. Docker Compose를 사용할 때는 `docker compose up --build ai`로 실행한다.

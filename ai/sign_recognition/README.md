@@ -11,7 +11,7 @@ MediaPipe와 DWPose에서 직접 15fps로 재추출한 키포인트로 문장 �
 저장소 루트에서 Python 3.10~3.12 환경을 준비한다.
 
 ```bash
-python -m pip install -e './ai[service,experiments]'
+python -m pip install -r ai/requirements-cv-dev.txt
 python -m sign_recognition.inference --landmarks /path/to/landmarks.npz --device cpu
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```

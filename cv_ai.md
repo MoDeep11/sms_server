@@ -9,7 +9,7 @@
 가중치는 [별도 Release](https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b)의 best.pt를 ai/sign_recognition/checkpoints/best.pt에 둔다. 매칭된 inference_profile.json과 vocabulary.json은 저장소와 Release에 함께 제공한다. 모델·전처리는 기존 cv_pipeline을 재사용하며 ai/sign_recognition 아래에 학습·평가·Landmark 추론 진입점을 제공한다.
 
 ```bash
-python -m pip install -e './ai[service,experiments]'
+python -m pip install -r ai/requirements-cv-dev.txt
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```
 
@@ -38,11 +38,11 @@ python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 현재 공유 실행 경로는 CV 내부 서비스다. 설치·backend 연결 계약은 [서비스 안내](contracts/README.md)를 따른다. 모델 가중치는 별도 전달 자산이다.
 
 ```bash
-python -m pip install -e './ai[service]'
+python -m pip install -r ai/requirements-cv.txt
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```
 
-기존 개발 가상환경에서는 `PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.
+기존 개발 가상환경에서는 `PYTHONPATH=ai/src:ai .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.
 
 로컬 보관 자료가 있는 서버에서만 노트북 전달 패키지를 생성할 수 있다.
 

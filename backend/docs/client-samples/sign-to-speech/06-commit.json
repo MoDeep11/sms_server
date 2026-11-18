@@ -1,0 +1,9 @@
+{
+  "type": "COMMIT",
+  "requestId": "22222222-2222-4222-8222-222222222222",
+  "timestamp": "2026-09-30T12:00:01.200Z",
+  "input": {
+    "lastSequence": 5,
+    "reason": "USER_FINISHED"
+  }
+}

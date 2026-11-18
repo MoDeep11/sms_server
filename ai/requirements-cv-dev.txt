@@ -1,0 +1,12 @@
+-r requirements-cv.txt
+
+# Training/evaluation (ai/sign_recognition/training) and proto regeneration.
+scikit-learn==1.7.2
+onnx==1.17.0
+pytest==8.3.5
+
+# grpcio-tools pinned separately from the grpcio==1.76.0 runtime above: this
+# older grpcio-tools generates code against protobuf4, matching the checked-in
+# ai/src/cv_pipeline/proto bindings. Regenerate with:
+#   python -m grpc_tools.protoc ... (see ai/scripts/generate_cv_proto.py)
+grpcio-tools==1.62.3

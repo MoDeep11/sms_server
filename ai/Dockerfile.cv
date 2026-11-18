@@ -1,0 +1,58 @@
+# CV (sign recognition) gRPC service. Separate image from ai/Dockerfile (the
+# LLM/STT/TTS app): mediapipe 0.10.21 needs Python 3.10-3.12 and numpy<2,
+# which conflicts with ai/requirements.txt's Python 3.14 / numpy 2.3.4 stack.
+FROM python:3.12-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /workspace/ai
+
+# dependency cache
+COPY ai/requirements-cv.txt ai/requirements-cv-dev.txt ./
+
+RUN python -m venv .venv && \
+    .venv/bin/pip install --no-cache-dir -r requirements-cv-dev.txt
+
+# application source
+COPY ai/src ./src
+COPY ai/sign_recognition ./sign_recognition
+
+# protobuf contracts (regenerate so the image always matches contracts/proto,
+# rather than trusting the checked-in ai/src/cv_pipeline/proto bindings)
+COPY contracts /workspace/contracts
+RUN .venv/bin/python -m grpc_tools.protoc \
+    -I /workspace/contracts/proto \
+    --python_out=src/cv_pipeline/proto \
+    --pyi_out=src/cv_pipeline/proto \
+    --grpc_python_out=src/cv_pipeline/proto \
+    /workspace/contracts/proto/cv/v1/cv_service.proto && \
+    sed -i \
+        -e "s/from cv.v1 import cv_service_pb2/from cv_pipeline.proto.cv.v1 import cv_service_pb2/" \
+        -e "s/'cv.v1.cv_service_pb2'/'cv_pipeline.proto.cv.v1.cv_service_pb2'/" \
+        src/cv_pipeline/proto/cv/v1/cv_service_pb2*.py
+
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY --from=builder /workspace/ai/.venv /app/.venv
+COPY --from=builder /workspace/ai/src /app/src
+COPY --from=builder /workspace/ai/sign_recognition /app/sign_recognition
+
+ENV PATH="/app/.venv/bin:$PATH"
+# /app/src for cv_pipeline, /app for sign_recognition (it lives at ai/sign_recognition,
+# not ai/src/sign_recognition).
+ENV PYTHONPATH="/app/src:/app"
+
+# Model weights are a separate Release asset (see ai/sign_recognition/README.md),
+# not part of this image. Mount/copy checkpoints/best.pt and inference_profile.json
+# at deploy time, or bake them into a derived image.
+
+EXPOSE 50052
+
+CMD ["python", "-m", "cv_pipeline.cv_service", "--bind", "0.0.0.0:50052"]
