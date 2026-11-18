@@ -20,6 +20,7 @@ from app.interfaces import (
     SynthesizedAudio,
     Transcript,
     VideoChunkInput,
+    ConversationTurn,
 )
 
 
@@ -105,6 +106,8 @@ class MockSentenceGenerator:
         ctx: RequestContext,
         hypothesis: SignHypothesis,
         domain_context: str | None = None,
+        *,
+        history: Sequence[ConversationTurn] = (),
     ) -> GeneratedSentence:
         if not hypothesis.tokens:
             raise ValueError("at least one gloss is required")

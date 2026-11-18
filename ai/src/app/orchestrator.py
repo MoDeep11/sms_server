@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import AsyncIterable
 
@@ -13,6 +13,8 @@ from app.interfaces import (
     AiModuleError,
     AudioChunkInput,
     AudioEncoding,
+    ConversationContextStore,
+    ConversationTurn,
     JpegFrame,
     LandmarkExtractor,
     RequestContext,
@@ -23,6 +25,7 @@ from app.interfaces import (
     TranslationMode,
     VideoChunkInput,
 )
+from app.context_service.null import NullContextStore
 from sms.ai.v1 import sms_ai_pb2 as pb
 
 LOGGER = logging.getLogger(__name__)
@@ -43,6 +46,7 @@ class PipelineModules:
     speech: SpeechRecognizer
     sentence: SentenceGenerator
     synthesizer: SpeechSynthesizer
+    context: ConversationContextStore = field(default_factory=NullContextStore)
 
 
 class TranslationOrchestrator:
@@ -161,8 +165,19 @@ class TranslationOrchestrator:
         fallback = self._fallback(bool(hypothesis.tokens), hypothesis.confidence, hypothesis.calibrated)
         if fallback:
             return pb.StreamResponse(session_id=ctx.session_id, request_id=ctx.request_id, fallback_result=fallback)
-        sentence = await asyncio.to_thread(self.modules.sentence.compose, ctx, hypothesis, domain_context)
+        history = await self._load_context(ctx)
+        sentence = await asyncio.to_thread(
+            self.modules.sentence.compose,
+            ctx,
+            hypothesis,
+            domain_context,
+            history=history,
+        )
         audio = await asyncio.to_thread(self.modules.synthesizer.synthesize, ctx, sentence.text)
+        await self._append_context(
+            ctx,
+            ConversationTurn(ctx.request_id, hypothesis.glosses, sentence.text, datetime.now(timezone.utc)),
+        )
         result = pb.FinalResult(
             text=sentence.text,
             speech=pb.SpeechOutput(
@@ -175,6 +190,30 @@ class TranslationOrchestrator:
         if hypothesis.confidence is not None and hypothesis.calibrated:
             result.confidence = hypothesis.confidence
         return pb.StreamResponse(session_id=ctx.session_id, request_id=ctx.request_id, final_result=result)
+
+    async def _load_context(self, ctx: RequestContext) -> tuple[ConversationTurn, ...]:
+        try:
+            history = await asyncio.to_thread(self.modules.context.load, ctx.session_id)
+            return tuple(turn for turn in history if turn.request_id != ctx.request_id)
+        except Exception as exc:
+            LOGGER.warning(
+                "conversation context load failed session_id=%s request_id=%s exception=%s",
+                ctx.session_id,
+                ctx.request_id,
+                type(exc).__name__,
+            )
+            return ()
+
+    async def _append_context(self, ctx: RequestContext, turn: ConversationTurn) -> None:
+        try:
+            await asyncio.to_thread(self.modules.context.append, ctx.session_id, turn)
+        except Exception as exc:
+            LOGGER.warning(
+                "conversation context append failed session_id=%s request_id=%s exception=%s",
+                ctx.session_id,
+                ctx.request_id,
+                type(exc).__name__,
+            )
 
     def _fallback(self, has_result: object, confidence: float | None, calibrated: bool) -> pb.FallbackResult | None:
         if not has_result:

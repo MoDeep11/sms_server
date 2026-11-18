@@ -116,6 +116,21 @@ class RequestContext:
 
 
 @dataclass(frozen=True, slots=True)
+class ConversationTurn:
+    """세션 맥락에 저장되는 TTS까지 생성 완료된 수어→문장 변환 한 건."""
+
+    request_id: str
+    glosses: tuple[str, ...]
+    sentence: str
+    timestamp: datetime
+
+    def __post_init__(self) -> None:
+        if not self.request_id or not self.sentence:
+            raise ValueError("request_id and sentence must not be empty")
+        _require_utc("timestamp", self.timestamp)
+
+
+@dataclass(frozen=True, slots=True)
 class JpegFrame:
     """촬영 시각과 1 기반 번호가 붙은 JPEG 프레임."""
 
@@ -451,6 +466,8 @@ class SentenceGenerator(Protocol):
         ctx: RequestContext,
         hypothesis: SignHypothesis,
         domain_context: str | None = None,
+        *,
+        history: Sequence[ConversationTurn] = (),
     ) -> GeneratedSentence:
         """최종 가설을 동기 변환한다.
 
@@ -459,6 +476,17 @@ class SentenceGenerator(Protocol):
         ValueError를 낸다. 외부 API 동안 블로킹되며 알려진 모듈 오류를 낼 수 있다.
         """
         ...
+
+
+@runtime_checkable
+class ConversationContextStore(Protocol):
+    """세션별 최근 대화를 보관하는 동기 thread-safe 저장소."""
+
+    def load(self, session_id: str) -> tuple[ConversationTurn, ...]: ...
+
+    def append(self, session_id: str, turn: ConversationTurn) -> None: ...
+
+    def clear(self, session_id: str) -> None: ...
 
 
 @runtime_checkable

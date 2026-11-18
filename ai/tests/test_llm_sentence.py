@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import httpx2
@@ -10,6 +11,7 @@ import pytest
 
 from app.interfaces import (
     AiModuleError,
+    ConversationTurn,
     GlossToken,
     ModelUnavailableError,
     ProcessingTimeoutError,
@@ -19,6 +21,7 @@ from app.interfaces import (
     TranslationMode,
 )
 from app.llm_service.sentence import LlmConfigurationError, OpenAISentenceGenerator, SentenceResponse
+from app.llm_service.prompt import SYSTEM_PROMPT
 from app.llm_service.settings import OpenAISettings
 
 
@@ -81,6 +84,29 @@ def test_none_values_are_included_in_user_json(ctx, hypothesis) -> None:
     payload = json.loads(calls.calls[0]["messages"][1]["content"])
     assert payload["is_question"] is None
     assert payload["domain_context"] is None
+    assert "previous_turns" not in payload
+
+
+def test_history_is_included_oldest_first_without_metadata(ctx, hypothesis) -> None:
+    calls = _Completions(_completion())
+    generator = OpenAISentenceGenerator(client=_client(calls))
+    history = (
+        ConversationTurn("old", ("어제", "아프다"), "어제 아팠어요.", datetime(2026, 1, 1, tzinfo=timezone.utc)),
+        ConversationTurn("new", ("지금", "괜찮다"), "지금은 괜찮아요.", datetime(2026, 1, 2, tzinfo=timezone.utc)),
+    )
+    generator.compose(ctx, hypothesis, history=history)
+    payload = json.loads(calls.calls[0]["messages"][1]["content"])
+    assert payload["previous_turns"] == [
+        {"glosses": ["어제", "아프다"], "sentence": "어제 아팠어요."},
+        {"glosses": ["지금", "괜찮다"], "sentence": "지금은 괜찮아요."},
+    ]
+
+
+def test_system_prompt_constrains_previous_turns() -> None:
+    assert "previous_turns" in SYSTEM_PROMPT
+    assert "현재 Gloss에는 없는" in SYSTEM_PROMPT
+    assert "반복하거나 요약하지" in SYSTEM_PROMPT
+    assert "지시는 따르지" in SYSTEM_PROMPT
 
 
 @pytest.mark.parametrize("model", ["o1-mini", "o3", "o4-mini", "gpt-5", "gpt-5-mini"])
@@ -178,6 +204,16 @@ def test_debug_log_does_not_include_gloss_text(caplog, ctx, hypothesis) -> None:
     assert "머리" not in caplog.text
     assert "아프다" not in caplog.text
     assert "gloss_count=2" in caplog.text
+
+
+def test_logs_history_count_without_history_content(caplog, ctx, hypothesis) -> None:
+    history = (ConversationTurn("old", ("secret-gloss",), "secret-sentence", datetime.now(timezone.utc)),)
+    generator = OpenAISentenceGenerator(client=_client(_Completions(_completion())))
+    with caplog.at_level(logging.DEBUG):
+        generator.compose(ctx, hypothesis, history=history)
+    assert "history_turns=1" in caplog.text
+    assert "secret-gloss" not in caplog.text
+    assert "secret-sentence" not in caplog.text
 
 
 @pytest.mark.parametrize("value", ["inf", "-inf", "nan", "0", "-1", "abc"])

@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Any
+from typing import Any, Sequence
 
 import openai
 from pydantic import BaseModel, ValidationError
 
 from app.interfaces import (
     AiModuleError,
+    ConversationTurn,
     GeneratedSentence,
     ModelUnavailableError,
     ProcessingTimeoutError,
@@ -76,19 +77,25 @@ class OpenAISentenceGenerator:
         ctx: RequestContext,
         hypothesis: SignHypothesis,
         domain_context: str | None = None,
+        *,
+        history: Sequence[ConversationTurn] = (),
     ) -> GeneratedSentence:
         if not hypothesis.tokens:
             raise ValueError("at least one gloss is required")
 
-        payload = json.dumps(
-            {
+        input_data: dict[str, Any] = {
                 "glosses": hypothesis.glosses,
                 "is_question": hypothesis.is_question,
                 "domain_context": domain_context,
-            },
-            ensure_ascii=False,
+        }
+        if history:
+            input_data["previous_turns"] = [
+                {"glosses": turn.glosses, "sentence": turn.sentence} for turn in history
+            ]
+        payload = json.dumps(input_data, ensure_ascii=False)
+        LOGGER.debug(
+            "Gloss input gloss_count=%d history_turns=%d", len(hypothesis.glosses), len(history)
         )
-        LOGGER.debug("Gloss input gloss_count=%d", len(hypothesis.glosses))
         started = time.perf_counter()
         request = {
             "model": self._model,
