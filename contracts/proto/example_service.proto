@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+service ExampleService {
+  rpc Example(ExampleRequest)
+      returns (ExampleResponse);
+}
+
+message ExampleRequest {
+  string example_id = 1;
+  string content_req = 2;
+}
+
+message ExampleResponse {
+  string content_res = 1;
+}

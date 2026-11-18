@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8080:8080"
+    depends_on:
+      - ai
+    restart: unless-stopped
+
+  ai:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile
+    env_file:
+      - ./ai/.env
+    restart: unless-stopped
+
+  # CV (sign recognition) gRPC service. Separate image/process from `ai` above:
+  # mediapipe needs numpy<2/protobuf<5/Python<=3.12, which conflicts with the
+  # LLM/STT/TTS app's stack (see ai/requirements-cv.txt, ai/Dockerfile.cv).
+  # No env_file: cv_service.py takes its settings as CLI args, not env vars.
+  cv:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile.cv
+    ports:
+      - "50052:50052"
+    restart: unless-stopped
