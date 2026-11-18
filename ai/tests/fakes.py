@@ -92,6 +92,8 @@ class FakeSentenceGenerator:
         ctx: RequestContext,
         hypothesis: SignHypothesis,
         domain_context: str | None = None,
+        *,
+        history=(),
     ) -> GeneratedSentence:
         return GeneratedSentence("테스트", hypothesis.glosses)
 

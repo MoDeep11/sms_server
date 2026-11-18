@@ -53,6 +53,9 @@ def _default_modules() -> PipelineModules:
         raise ValueError("AI_LLM_BACKEND must be 'mock' or 'real'")
 
     landmarks, sign, speech, sentence, synthesizer = default_mock_modules()
+    from app.context_service.null import NullContextStore
+
+    context = NullContextStore()
 
     if audio_backend == "real":
         # Keep the OpenAI SDK out of grpc_main's import path. Engines load only
@@ -75,7 +78,14 @@ def _default_modules() -> PipelineModules:
             max_retries=settings.max_retries,
         )
 
-    return PipelineModules(landmarks, sign, speech, sentence, synthesizer)
+    if os.getenv("REDIS_HOST", "").strip():
+        # Keep redis-py out of grpc_main's import path unless context is enabled.
+        from app.context_service.settings import RedisSettings
+        from app.context_service.store import RedisContextStore
+
+        context = RedisContextStore(RedisSettings.from_env())
+
+    return PipelineModules(landmarks, sign, speech, sentence, synthesizer, context)
 
 
 async def serve() -> None:

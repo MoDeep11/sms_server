@@ -20,6 +20,7 @@ from app import grpc_main
 from app.grpc_main import create_server
 from app.interfaces import (
     AiModuleError,
+    ConversationTurn,
     GeneratedSentence,
     GlossToken,
     InvalidInputError,
@@ -246,7 +247,7 @@ class _SentenceSpy:
     def __init__(self) -> None:
         self.calls = 0
 
-    def compose(self, ctx, hypothesis, domain_context=None) -> GeneratedSentence:
+    def compose(self, ctx, hypothesis, domain_context=None, *, history=()) -> GeneratedSentence:
         self.calls += 1
         return GeneratedSentence("result", hypothesis.glosses)
 
@@ -609,11 +610,126 @@ async def test_empty_gloss_falls_back_without_sentence_generator() -> None:
     assert sentence.calls == 0
 
 
+class _MemoryContext:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.turns: list[ConversationTurn] = []
+        self.fail = fail
+        self.load_calls = 0
+        self.append_calls = 0
+
+    def load(self, session_id):
+        self.load_calls += 1
+        if self.fail:
+            raise RuntimeError("unavailable")
+        return tuple(self.turns)
+
+    def append(self, session_id, turn):
+        self.append_calls += 1
+        if self.fail:
+            raise RuntimeError("unavailable")
+        if not any(existing.request_id == turn.request_id for existing in self.turns):
+            self.turns.append(turn)
+
+    def clear(self, session_id):
+        self.turns.clear()
+
+
+class _HistorySentence:
+    def __init__(self) -> None:
+        self.histories = []
+
+    def compose(self, ctx, hypothesis, domain_context=None, *, history=()):
+        self.histories.append(tuple(history))
+        return GeneratedSentence(f"result-{ctx.request_id}", hypothesis.glosses)
+
+
+def _sign_messages(request_id: str):
+    messages = [start(pb.TRANSLATION_MODE_SIGN_TO_SPEECH), video(), commit()]
+    for message in messages:
+        message.request_id = request_id
+    return messages
+
+
+@pytest.mark.asyncio
+async def test_second_sign_request_receives_first_delivered_turn_as_history() -> None:
+    landmarks, _, speech, _, synthesizer = default_mock_modules()
+    hypothesis = SignHypothesis(1, (GlossToken("아프다", 1, 1),))
+    context = _MemoryContext()
+    sentence = _HistorySentence()
+    modules = PipelineModules(landmarks, _SignEngine(_SignSession(hypothesis)), speech, sentence, synthesizer, context)
+    orchestrator = TranslationOrchestrator(modules)
+
+    first = await orchestrator.translate(_requests(*_sign_messages("request-1")))
+    second = await orchestrator.translate(_requests(*_sign_messages("request-2")))
+
+    assert first.WhichOneof("payload") == second.WhichOneof("payload") == "final_result"
+    assert sentence.histories[0] == ()
+    assert [turn.request_id for turn in sentence.histories[1]] == ["request-1"]
+    assert [turn.request_id for turn in context.turns] == ["request-1", "request-2"]
+
+
+@pytest.mark.asyncio
+async def test_retried_request_does_not_receive_its_own_previous_turn() -> None:
+    landmarks, _, speech, _, synthesizer = default_mock_modules()
+    hypothesis = SignHypothesis(1, (GlossToken("아프다", 1, 1),))
+    context = _MemoryContext()
+    sentence = _HistorySentence()
+    modules = PipelineModules(landmarks, _SignEngine(_SignSession(hypothesis)), speech, sentence, synthesizer, context)
+    orchestrator = TranslationOrchestrator(modules)
+
+    await orchestrator.translate(_requests(*_sign_messages("same-request")))
+    response = await orchestrator.translate(_requests(*_sign_messages("same-request")))
+
+    assert response.WhichOneof("payload") == "final_result"
+    assert sentence.histories == [(), ()]
+    assert [turn.request_id for turn in context.turns] == ["same-request"]
+
+
+@pytest.mark.asyncio
+async def test_context_failure_does_not_fail_translation() -> None:
+    landmarks, _, speech, sentence, synthesizer = default_mock_modules()
+    hypothesis = SignHypothesis(1, (GlossToken("아프다", 1, 1),))
+    modules = PipelineModules(
+        landmarks, _SignEngine(_SignSession(hypothesis)), speech, sentence, synthesizer, _MemoryContext(fail=True)
+    )
+    response = await TranslationOrchestrator(modules).translate(_requests(*_sign_messages("request-1")))
+    assert response.WhichOneof("payload") == "final_result"
+
+
+@pytest.mark.asyncio
+async def test_tts_failure_does_not_append_context() -> None:
+    class _FailingSynthesizer:
+        def synthesize(self, ctx, text):
+            raise ModelUnavailableError("tts unavailable")
+
+    landmarks, _, speech, sentence, _ = default_mock_modules()
+    hypothesis = SignHypothesis(1, (GlossToken("아프다", 1, 1),))
+    context = _MemoryContext()
+    modules = PipelineModules(
+        landmarks, _SignEngine(_SignSession(hypothesis)), speech, sentence, _FailingSynthesizer(), context
+    )
+    response = await TranslationOrchestrator(modules).translate(_requests(*_sign_messages("request-1")))
+    assert response.WhichOneof("payload") == "error"
+    assert context.turns == []
+
+
+@pytest.mark.asyncio
+async def test_gloss_fallback_does_not_touch_context() -> None:
+    landmarks, _, speech, sentence, synthesizer = default_mock_modules()
+    context = _MemoryContext()
+    modules = PipelineModules(
+        landmarks, _SignEngine(_SignSession(SignHypothesis(1, ()))), speech, sentence, synthesizer, context
+    )
+    response = await TranslationOrchestrator(modules).translate(_requests(*_sign_messages("request-1")))
+    assert response.WhichOneof("payload") == "fallback_result"
+    assert context.load_calls == context.append_calls == 0
+
+
 class _RaisingSentence:
     def __init__(self, error: AiModuleError) -> None:
         self.error = error
 
-    def compose(self, ctx, hypothesis, domain_context=None):
+    def compose(self, ctx, hypothesis, domain_context=None, *, history=()):
         raise self.error
 
 
