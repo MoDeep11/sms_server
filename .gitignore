@@ -33,7 +33,10 @@ backend/out/
 *.war
 
 # Python / FastAPI
+/.venv/
+/.venv-service/
 ai/.venv/
+ai/.venv-gpu/
 ai/venv/
 ai/__pycache__/
 ai/**/__pycache__/
@@ -47,6 +50,13 @@ ai/.ruff_cache/
 ai/.mypy_cache/
 ai/.coverage
 ai/htmlcov/
+ai/data/
+!ai/data/
+ai/data/*
+!ai/data/manifest.example.csv
+ai/artifacts/
+*.onnx
+*.pt
 
 # Python build
 ai/build/
@@ -72,6 +82,11 @@ docker-compose.override.yml
 *.temp
 *.swp
 *~
+
+# Local archive: preserved on disk, excluded from version control.
+/cv_ai_ignore/
+.pytest_cache/
+
 ai/assets/*.wav
 ai/benchmarks/out/
 ai/benchmarks/results/

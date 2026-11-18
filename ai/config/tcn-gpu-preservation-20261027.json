@@ -1,0 +1,954 @@
+{
+  "parent_commit": "8cd49f764924a725d2452c9480652cb0ae31fc71",
+  "baseline_root": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-tcn-benchmark-v1",
+  "new_root": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-tcn-gpu-benchmark-v1",
+  "backup_root": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-tcn-gpu-benchmark-v1/preservation/cpu-baseline",
+  "files": [
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/canonical_schema.py",
+      "bytes": 1882,
+      "sha256": "474287591e0a974ab0ba2d2d155f545510b1f938019e4e1afa676d51c8b25e14"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/inference-weights.pt",
+      "bytes": 10026905,
+      "sha256": "53f1bf2fc46143aab180cc5f8f5ebce211bae8140fa066a4de44488c475441c5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/model-scripted.pt",
+      "bytes": 10060382,
+      "sha256": "77c25b57e2e24b620511693bc88ff0c1b6174600c193426cf1d92868739e74ae"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/model.py",
+      "bytes": 14814,
+      "sha256": "145d7ff5d32d25ac18d329b8e4bf21e957aa6f2e78badedf1cabaf4b3c742730"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/preprocess.py",
+      "bytes": 7971,
+      "sha256": "630eb122c0ae2cdda45507869cf690e1a15b8c9f5e61a50282a2175d516b9be1"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/runtime.json",
+      "bytes": 1852,
+      "sha256": "0f872606d559f41eb17b3ef598d468d1fa4fd32da54b68f02dd96e5cb5f53b18"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/sentence_tcn.py",
+      "bytes": 4329,
+      "sha256": "ac1414894f2b946b833c0c05f1febbe979ced1af0aa533cc3055c45e77a639fc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/sequence.py",
+      "bytes": 22510,
+      "sha256": "caaac9a2cc53a877bc624289e2f27a22bef8a80da277e9ebc9bfd9868a5547c5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/size.json",
+      "bytes": 3433,
+      "sha256": "55ba1517c038886716dec3bd022d56048051e9ae34b5570d20555f7227b5ebe5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-123/vocabulary.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/canonical_schema.py",
+      "bytes": 1882,
+      "sha256": "474287591e0a974ab0ba2d2d155f545510b1f938019e4e1afa676d51c8b25e14"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/inference-weights.pt",
+      "bytes": 10026905,
+      "sha256": "c400525aeb8118e981245d5d1714971ee46737bbcd198959a5411dc1bcc59851"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/model-scripted.pt",
+      "bytes": 10060382,
+      "sha256": "a7fee5a3cb6c3b3bc43a26d72783dfd799865ce05da7b71f710602072fa69eb0"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/model.py",
+      "bytes": 14814,
+      "sha256": "145d7ff5d32d25ac18d329b8e4bf21e957aa6f2e78badedf1cabaf4b3c742730"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/preprocess.py",
+      "bytes": 7971,
+      "sha256": "630eb122c0ae2cdda45507869cf690e1a15b8c9f5e61a50282a2175d516b9be1"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/runtime.json",
+      "bytes": 1852,
+      "sha256": "f6e80f5b64e5c2df7c7ca73e96c05a22f2be1e0ad9bfb6b5fbfc08f2f65e29f1"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/sentence_tcn.py",
+      "bytes": 4329,
+      "sha256": "ac1414894f2b946b833c0c05f1febbe979ced1af0aa533cc3055c45e77a639fc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/sequence.py",
+      "bytes": 22510,
+      "sha256": "caaac9a2cc53a877bc624289e2f27a22bef8a80da277e9ebc9bfd9868a5547c5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/size.json",
+      "bytes": 3442,
+      "sha256": "5d4a9ffc8d64c5d21a8a267607a6108c2f049b8e06be72a57621cf1fbeb0fba7"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-2026/vocabulary.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/canonical_schema.py",
+      "bytes": 1882,
+      "sha256": "474287591e0a974ab0ba2d2d155f545510b1f938019e4e1afa676d51c8b25e14"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/inference-weights.pt",
+      "bytes": 10026905,
+      "sha256": "e71cbefdeb362c735fdbd2327ebe9bc94ebb68aa3f7a58dd4680276ce51d2bb5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/model-scripted.pt",
+      "bytes": 10060382,
+      "sha256": "368aed18cdd2c7440001a1673fbfeabce9778d4ce63e421b98e225c757c6c752"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/model.py",
+      "bytes": 14814,
+      "sha256": "145d7ff5d32d25ac18d329b8e4bf21e957aa6f2e78badedf1cabaf4b3c742730"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/preprocess.py",
+      "bytes": 7971,
+      "sha256": "630eb122c0ae2cdda45507869cf690e1a15b8c9f5e61a50282a2175d516b9be1"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/runtime.json",
+      "bytes": 1852,
+      "sha256": "0db80ecd023df180a531921794b129164676f71b44faf572d724e1a9fcfc068d"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/sentence_tcn.py",
+      "bytes": 4329,
+      "sha256": "ac1414894f2b946b833c0c05f1febbe979ced1af0aa533cc3055c45e77a639fc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/sequence.py",
+      "bytes": 22510,
+      "sha256": "caaac9a2cc53a877bc624289e2f27a22bef8a80da277e9ebc9bfd9868a5547c5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/size.json",
+      "bytes": 3424,
+      "sha256": "1bf516eff63499b00ad7c2eaac99a85933e1774b6bc71d076279474cc0386c9f"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/exports/tcn/seed-42/vocabulary.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/latency_samples.json",
+      "bytes": 435686,
+      "sha256": "9e8ce20d1a5b8242926d272e91cae3762299374f15bd386ee13fcd20655b2a89"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-123/process-0/latency.json",
+      "bytes": 6538,
+      "sha256": "26ede526b9fb8222aa2d6e12302a2173f21c582859f13bba0b6f29fc61af63ec"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-123/process-0/trials.jsonl",
+      "bytes": 663643,
+      "sha256": "d40abc3caad89f85be0a1922a640a72d6d657041196aff06ce7defb508be1f0d"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-123/process-1/latency.json",
+      "bytes": 6572,
+      "sha256": "c81e2a0653757cb562d20d01559fa51ce3340695efdebbe5e0f3dab26f1c66c7"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-123/process-1/trials.jsonl",
+      "bytes": 663656,
+      "sha256": "c5d6b2e12328dd077d1ffa6416f3d9a2ec337f3bca067f62bfaf9b2de4d5bd5d"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-123/process-2/latency.json",
+      "bytes": 6540,
+      "sha256": "23b501658ec8ac3976550fd8bd7409e60f8c2485ab4f23af86fc12ff8ad17dc2"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-123/process-2/trials.jsonl",
+      "bytes": 663644,
+      "sha256": "8618f7f1d65d2bd3735311d70ac2a9a39baf8ad469f28789a86ff278c0a6104c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-2026/process-0/latency.json",
+      "bytes": 6512,
+      "sha256": "6343584eadad19d528e369543ecb5e962e5a4a25ff71e8a2f9277c89104736ba"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-2026/process-0/trials.jsonl",
+      "bytes": 663685,
+      "sha256": "e89ba8bae5ddb9c72f2508aa6d9f686a392070964c2e05f900fe34e711549669"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-2026/process-1/latency.json",
+      "bytes": 6533,
+      "sha256": "d0e21fa506ad8c949cfd1501a6467af0393d5738ee8c170ff3bacb0e5ad1e6d3"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-2026/process-1/trials.jsonl",
+      "bytes": 663649,
+      "sha256": "741f9cf268440ad4c4b344bceda0a2bc512045c55a5352fdd50bf69335e9dd02"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-2026/process-2/latency.json",
+      "bytes": 6572,
+      "sha256": "13418c756f1116a97cf9d45ee32ea648607f72e61062d36d5acb97bfcf392b87"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-2026/process-2/trials.jsonl",
+      "bytes": 663631,
+      "sha256": "80204e150b24d9b6a2030bcee93e5a289c9e603ba0bf9ed6f7bdadf7f4be16ba"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-42/process-0/latency.json",
+      "bytes": 6517,
+      "sha256": "c9d99892139f907d9d4513f1467eb4ba326d81a3ddc2bc3f6ec7c275cefc8154"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-42/process-0/trials.jsonl",
+      "bytes": 663665,
+      "sha256": "a12bebbb5f815d3d4e3a91f03ff87086161e089fa6f7d020b8f4e3fd546970cc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-42/process-1/latency.json",
+      "bytes": 6529,
+      "sha256": "6dc63a9ae8333728dfd06c0a399b11600bf148479d1a64b9e2788082bcb7bc76"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-42/process-1/trials.jsonl",
+      "bytes": 663630,
+      "sha256": "3ba3b262d9fa5837f407f5281a31016b794fb9017a9b4cfdd0897e3ad3bbc40b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-42/process-2/latency.json",
+      "bytes": 6517,
+      "sha256": "a875f909223b955f5619f1840e4be5ae3778b877aa77e0dcb439318f5b2f4678"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/latency/seed-42/process-2/trials.jsonl",
+      "bytes": 663664,
+      "sha256": "4c37fa36e9fe0a1b0ec9fa19647c71a3a7a2b571e151853efa8ce5572437179b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/metrics/deployment-seed-123.json",
+      "bytes": 370551,
+      "sha256": "12fa19b0e8c2ca0ee8b11a59bbb0e3d49a722e148548c7b22496bd273b291624"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/metrics/deployment-seed-2026.json",
+      "bytes": 370257,
+      "sha256": "e7629282a53ab2bac1c65215d875d211b97b791314d48889b05299ebdb7490e3"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/metrics/deployment-seed-42.json",
+      "bytes": 370480,
+      "sha256": "63385c49695df5abed053efa76f9e9b5ad3b82da350d079c11fe1d64fecca240"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/test/closed_all-per-gloss.csv",
+      "bytes": 2438,
+      "sha256": "cceb3f9395e1aec5d274a0323b40826dca5b0333066e2a85686f07d872442ad9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/test/closed_multi-per-gloss.csv",
+      "bytes": 2398,
+      "sha256": "da4e2cde0e12d625e6ac909dc706b66d86d6e473e3ce99aac5ca930492e85b7b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/test/closed_single-per-gloss.csv",
+      "bytes": 1335,
+      "sha256": "fdf90d6eb8a126dcb4a57653f343c8e56b58db8a4b724b2f00d468479568f230"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/test/metrics.json",
+      "bytes": 304713,
+      "sha256": "659d0c0670cbcfbb69d5f7b8321326b9e7ae58b99d07e63e25e447f5d60382c0"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/test/predictions.jsonl",
+      "bytes": 455737,
+      "sha256": "4580bcf8c7e389e4d4817d44ad72caf912712f6f6b46a8e7968b24944ff14064"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/val/closed_all-per-gloss.csv",
+      "bytes": 2202,
+      "sha256": "64665e9d3336bc867bb97aa67f46a645aa33057b2c3a2fb7c617c38948f9d99b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/val/closed_multi-per-gloss.csv",
+      "bytes": 2190,
+      "sha256": "eddcacf2cfb28bd3c706f39e42d72bb907d82d626b4a621f295328eb39c53734"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/val/closed_single-per-gloss.csv",
+      "bytes": 1290,
+      "sha256": "6f56d235a799de6126c76bf9b4f6f0a0d58d2d99924b6e924eb4811c45f5efe9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/val/metrics.json",
+      "bytes": 302667,
+      "sha256": "6c1fe62c86850d9d93a751719b84fdf6a59794c720f9f5775b39199e0bdecc08"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-123/val/predictions.jsonl",
+      "bytes": 452828,
+      "sha256": "421fb5d3a8a56f8b2645421d1e55e7d30bbdb113ffa72596a50638255898d5a3"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/test/closed_all-per-gloss.csv",
+      "bytes": 2435,
+      "sha256": "966200fa889837799f2a4404c1a720f7400108fb706b6432e047009720f1a3c9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/test/closed_multi-per-gloss.csv",
+      "bytes": 2390,
+      "sha256": "7e864c39959d8a834197ea140604a6bf8d685804de15e44da92582e1ce646db8"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/test/closed_single-per-gloss.csv",
+      "bytes": 1305,
+      "sha256": "2196f2bbb550b1389cde91202f131e481dd9206ee91eead56543706568b4b5db"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/test/metrics.json",
+      "bytes": 304532,
+      "sha256": "a6cd1a68be83117127b94bcc8a87051408c52fd8a381fb43ce23aefca417513f"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/test/predictions.jsonl",
+      "bytes": 455614,
+      "sha256": "736530b55a291f59e0ca4be7a360e51a469f367d4ce87f00d278f3dc4c7214c9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/val/closed_all-per-gloss.csv",
+      "bytes": 2046,
+      "sha256": "a47947fb338b24df239d31ff1fe3c88cf57e38355b5cf5e9a13b63c4adc9e4fe"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/val/closed_multi-per-gloss.csv",
+      "bytes": 2004,
+      "sha256": "1ffcde6e4ad82632045fbef4cbd2063def5322fb160c39c8e3b6a313ff6e61ef"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/val/closed_single-per-gloss.csv",
+      "bytes": 1306,
+      "sha256": "ec7083488b1da773af6387cc636b620106fe7e680982199b85e2e16f086179fb"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/val/metrics.json",
+      "bytes": 301833,
+      "sha256": "99e8ec9d9db3b52d9fc58370f8378ae53096d2e85e051aeccdd2fc30ea84ee26"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-2026/val/predictions.jsonl",
+      "bytes": 452921,
+      "sha256": "5677a0991c7f302fe7cb5c9a779ee867fe1b69a910105dfe08fb72bd6919084c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/test/closed_all-per-gloss.csv",
+      "bytes": 2428,
+      "sha256": "3e8ca9b8d6daf1805ef882429264081ecd93736591f977307eebbdd20b2f0644"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/test/closed_multi-per-gloss.csv",
+      "bytes": 2346,
+      "sha256": "57bbd37960da31bf6622ffd3a7ce202ae5d02732ba477affb8ff5bfb37823467"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/test/closed_single-per-gloss.csv",
+      "bytes": 1333,
+      "sha256": "37121290bfbbe63971e597392a07c2f24a042a8e0ae0dff1be4b1e38fb0c0672"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/test/metrics.json",
+      "bytes": 304618,
+      "sha256": "8e9939d48ce02c9407a73123032b86f7eb8e33de38784babf3be6e8ea418f015"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/test/predictions.jsonl",
+      "bytes": 455682,
+      "sha256": "760d0f3886139e480667040949050b692cb9a137cfa6b43074f4932fc62f56fc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/val/closed_all-per-gloss.csv",
+      "bytes": 2177,
+      "sha256": "aa3747aa64f3ee8a6e0a8a7ebaec7515c0ebe2e9e25ead1ff74f4ff22d1a8791"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/val/closed_multi-per-gloss.csv",
+      "bytes": 2119,
+      "sha256": "051f11979c277987036bed5859eb33a42346dcdf86983b4d9050bdff05a5c095"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/val/closed_single-per-gloss.csv",
+      "bytes": 1321,
+      "sha256": "2ce2b8746c407206879edf5743b45cc1d85fd968c1c322703015dfe545d9a9b9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/val/metrics.json",
+      "bytes": 302794,
+      "sha256": "428282ebce3827ea8dc3aaa107944d3b15362b1d048fdda4d93e89df424c0b21"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/predictions/tcn/seed-42/val/predictions.jsonl",
+      "bytes": 452878,
+      "sha256": "3c9d3148594d03085ed7d1fd6b768a22ff90397f32b4806a38221a54cdd35209"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/common-contract.json",
+      "bytes": 5798,
+      "sha256": "e78a8c1bfdb69d03893e06333b7f8a391e13195cf263fa8b7185f1f2f1be3c95"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/deployment-quality-123.done.json",
+      "bytes": 772,
+      "sha256": "9e22cf10e91cdc402b9b95b39e5d4c6a3f2eeb14bab19500d72f2a66e18cb486"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/deployment-quality-2026.done.json",
+      "bytes": 775,
+      "sha256": "0c8850f50318babf269363c2545b27083fee309a6d4104fde180221418724cb9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/deployment-quality-42.done.json",
+      "bytes": 769,
+      "sha256": "8a227c9e9f95cc75455c70ae39574cf6599fd2fcf905c0a6749e03a8a61d09eb"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/diagnostic-overfit20.done.json",
+      "bytes": 1147,
+      "sha256": "b74c86e525c4fe02e2fcacda1248cb3b8c121e1b4a8b0244068f13ad3c727860"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/freeze-123.done.json",
+      "bytes": 822,
+      "sha256": "5f995b4a055b2203a14640b0ba1d9b9cbb71dd372d183b871911eff04b5b8ea0"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/freeze-2026.done.json",
+      "bytes": 825,
+      "sha256": "d1391dd56b582110aff0e79b3fb0d4e55637ee8ac89794e1a105b30de98e98dc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/freeze-42.done.json",
+      "bytes": 819,
+      "sha256": "1063ff1449cde355bcad9534b986571545e1ab8751a0723b42c9009cce101ef5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/frozen-campaign.json",
+      "bytes": 1306,
+      "sha256": "d950bac662369285a40358ec0d97e943ef84bd77567f7bbe9fef71d4ba159f66"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-123-process-0.done.json",
+      "bytes": 852,
+      "sha256": "9f54528f9b49990a6ed8dbfeb93f6fd88645527f9e04eba54c20cf603fffc7c6"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-123-process-1.done.json",
+      "bytes": 852,
+      "sha256": "527935d16ecac61ee672a431b88f694d59067e2ba084251315170f2a1444384e"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-123-process-2.done.json",
+      "bytes": 852,
+      "sha256": "b5e02c6bf239f017346355c69955bdb035d83206a60200f8342eaed1e939af10"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-2026-process-0.done.json",
+      "bytes": 854,
+      "sha256": "0a00c81d3799f6ed51154f21fa2b9f1dc51641cccdac0f2a2fb61edb743687d9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-2026-process-1.done.json",
+      "bytes": 854,
+      "sha256": "9343e323e628fc5bd5f9f8b7de4761bb68eeb7b6398bec598bd50ad4c226dbb3"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-2026-process-2.done.json",
+      "bytes": 854,
+      "sha256": "c299f7ef71436f34b67854c01819cd6a2a8f4051d6602b47916b56dd0b4660b3"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-42-process-0.done.json",
+      "bytes": 850,
+      "sha256": "96f39f35490172d855e7ecbda9ca36c90cadefb726af21f4a01110a6e7b25abd"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-42-process-1.done.json",
+      "bytes": 850,
+      "sha256": "0c6f2bc375eeabd9821dae9f2959cfc19e883bd550cc58d5683d3933c5ab9cb5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/latency-42-process-2.done.json",
+      "bytes": 850,
+      "sha256": "0f7d945e8ac8272c0be326e27848f6b9151b73029fdb05176716b32679f17e89"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/seed-123-frozen-input-qa.json",
+      "bytes": 698,
+      "sha256": "a9a6a08f5c4c7efd85c837acb4ef3cac9465731dbedaa7feae0d416d99375fe3"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/seed-123-frozen.json",
+      "bytes": 505,
+      "sha256": "73d80b3e27a814d4f057d7f7270d31ef66a0b1335dbda2a5a0aa694837ce37ab"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/seed-2026-frozen-input-qa.json",
+      "bytes": 698,
+      "sha256": "0c2b3dc63952151b4437c85edaac2683c82b063342a96bb0ccebd73a6f619e5a"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/seed-2026-frozen.json",
+      "bytes": 505,
+      "sha256": "b45a858dae339227b2d0448a4772dc310316d27fea906959741ad8f8eac94fd5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/seed-42-frozen-input-qa.json",
+      "bytes": 698,
+      "sha256": "8e0eac1d235dfd786e739b907e02339cbe093f1eca83f96025b4cd9494ea1591"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/seed-42-frozen.json",
+      "bytes": 505,
+      "sha256": "c66756dc9b0bd128e40a1ec4f06ee1087ec5a6e45f4bc02a71ce393e416f0a1f"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/size-123.done.json",
+      "bytes": 528,
+      "sha256": "320cbdccd49aed72fe04bc519474a31f804eb25a4c916d2067e92662878dd27b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/size-2026.done.json",
+      "bytes": 530,
+      "sha256": "74bca3ee0d84c0e504e059d579c47a5772d2f2d4764bf5eaf06d08db4ed2d895"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/size-42.done.json",
+      "bytes": 526,
+      "sha256": "42ffe71e2be131f98c6b360c1d62490d34b79260b60a9bd60e4e034866398ba0"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/status.json",
+      "bytes": 194,
+      "sha256": "e6fd2ec82b07556f6686d08fc6a4f817e7a4f6515b1ca5d933ac538c6063ca9c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/summary.done.json",
+      "bytes": 462,
+      "sha256": "069931e88c474138c8c6c3a38fc19f7b3c86fa8df8859b42bdaa00326dbc695d"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/test-123.done.json",
+      "bytes": 1024,
+      "sha256": "ef463a2c623be8bcc0523e9c0df12a70e4f07b9fa46f10835eb85365a14948f9"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/test-2026.done.json",
+      "bytes": 1027,
+      "sha256": "7ae8a9d2fe206f0713d4078851b02a2d2390c1562dc193794d1b16c54769e27e"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/test-42.done.json",
+      "bytes": 1021,
+      "sha256": "18a7e62fe2c1e51358b9a1b56c9e5fd94203165ca54eb7791b52431bdde90c50"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/test-input-rejections.json",
+      "bytes": 3111,
+      "sha256": "91bca8d127eb1eb264f31492684a7c1fb66a695c4efcbd5318fa1e4bde94c916"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/train-123.done.json",
+      "bytes": 1102,
+      "sha256": "ce84bcc5707667c8143b37285db7dd532ab99451b3ea873fafb0ce23c5f48b9a"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/train-2026.done.json",
+      "bytes": 1104,
+      "sha256": "85cf1446a3af19f6c529b74e86603f337a0517136f4b7827415cb2bb88feaf83"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/train-42.done.json",
+      "bytes": 1100,
+      "sha256": "2cbfd04c4d5daafeaabda48c1e73c9e377cdfa008164f816bdaf5977a83a6527"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/val-123.done.json",
+      "bytes": 755,
+      "sha256": "49eee5eeaaccb28d8f29bbf8ec69afd9f233450ff783e660d629a145a10ed3b5"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/val-2026.done.json",
+      "bytes": 757,
+      "sha256": "da76afd56f8ccd0191f5431c81e768e7f2648f896b174f93f19acfdeb4e38f85"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/protocol/val-42.done.json",
+      "bytes": 753,
+      "sha256": "41cc24960ff288f16cbf6618aae69525a2eff5faf2aaf5ca16a1c5eac8b15fac"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/deployment-quality-123.log",
+      "bytes": 574,
+      "sha256": "69e369115b9ebb6e9b7dd3706b6a2d75ddd520f6092870e779f897c32a2dfc0c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/deployment-quality-2026.log",
+      "bytes": 577,
+      "sha256": "3b7adb3bebd92fd3941d7d9416e60394ea2bbc4b95a092473f7e6458bf03ca54"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/deployment-quality-42.log",
+      "bytes": 571,
+      "sha256": "87b57ba4435fe6098d4fccdba711771d90707eb311faea6a081f173a51bde7fe"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/diagnostic-overfit20.log",
+      "bytes": 76796,
+      "sha256": "576a6599f0ea45b7f10cd794323817c07d155ff2c32df6427145c67e7f1a348a"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/freeze-123.log",
+      "bytes": 1097,
+      "sha256": "408b9f2c715b477e1b07175c06259640763e61ecbd229d0b00cdb0d46eca6e09"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/freeze-2026.log",
+      "bytes": 1100,
+      "sha256": "95c11c5b17ccc99809427b464bd2ab85fe681bed8bedb8a99b6e7e4f83423980"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/freeze-42.log",
+      "bytes": 1094,
+      "sha256": "247a597e0044b9f50b80f54b1b4628b41c0680e4670271c4d6ef43010fc285a8"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-123-process-0.log",
+      "bytes": 630,
+      "sha256": "094e69dd22edd40771c1ec0b12aee21a5bcd547c43749329903964d894fc45fa"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-123-process-1.log",
+      "bytes": 630,
+      "sha256": "0c4b17cddcb1d4119df2139df1a781ac254737a10e56f8d6efc76bb36d270547"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-123-process-2.log",
+      "bytes": 630,
+      "sha256": "a1e9d25482b12b331bfe0bd5b1d15809c82e1435d2ebf01c4230ae9703076379"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-2026-process-0.log",
+      "bytes": 632,
+      "sha256": "b1e6c239a592af32dd5e4ae93f980a1c76cce1e7db5b8adcd7affe41197f6f13"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-2026-process-1.log",
+      "bytes": 632,
+      "sha256": "e5503dae2723b261caa7e990ef95fb1df7dbd18ade149713d360ac2a1a28ff37"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-2026-process-2.log",
+      "bytes": 632,
+      "sha256": "6616eb932d0d727dbf6ffad891a86d92146ecc0506fba3c1a959e1b03402af62"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-42-process-0.log",
+      "bytes": 628,
+      "sha256": "2a2e4d3f4de257a9c6d02cf08951531bc3774ff1c87a475e913fafca21023c60"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-42-process-1.log",
+      "bytes": 628,
+      "sha256": "6bec8e47b5bbf0e1cec80817bc598a9d5fde5222a1c3635d59ac80ac9956d38a"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/latency-42-process-2.log",
+      "bytes": 628,
+      "sha256": "24bbebf01fba3842164b9d3d7178f474f3f168d9b416a2b4efd45b0eada235dc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/size-123.log",
+      "bytes": 363,
+      "sha256": "9f3761b8f54e03796e86dd4bf2e2f760bf725fd3fac4465a0c57a2cb32937bce"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/size-2026.log",
+      "bytes": 365,
+      "sha256": "a775ea2ec191f4e620e76c6cbd4519909670ce92c0edcd2199c9e6d4096c573b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/size-42.log",
+      "bytes": 361,
+      "sha256": "37ac291641051f7bb6374e3c88e205be28961a346dcd3d56544891c12bb4b488"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/summary.json",
+      "bytes": 1130049,
+      "sha256": "276be15b477e34914987d1051839da2d979e01a6df3425e86866cd88e42c4e33"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/summary.log",
+      "bytes": 280,
+      "sha256": "93dbffa8567349d2b37007a8de65f14a06ca872f16983d125a68e6f7091f098c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/test-123.log",
+      "bytes": 106437,
+      "sha256": "b5544271d35d0b83e4065f720fea64ac3fb2cc48734ad10a8758aec1372cedb8"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/test-2026.log",
+      "bytes": 106277,
+      "sha256": "034eb47f495f789393e96317c4fb0f912c28af959923afa4517e861802601d27"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/test-42.log",
+      "bytes": 106363,
+      "sha256": "e89c141ce329b12a6de5d376285d73ee50991a40aa735d0d53465dae557f576b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/train-123.log",
+      "bytes": 18306,
+      "sha256": "3bb33fa49e22b2f291ed8842968d0b23dc7d2c7f536a9677e59e979a00b70bd8"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/train-2026.log",
+      "bytes": 47982,
+      "sha256": "b729525b6e7f36c0e0e966843fd4fe42f645c2405625b59499425be630d9cb4b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/train-42.log",
+      "bytes": 39262,
+      "sha256": "24a8e2fce3bee9548b889caa1fd37a0ef3e45b3d159f6d347a7b6d92f2f093b7"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/val-123.log",
+      "bytes": 104292,
+      "sha256": "def813ede6126bb9b5235044881a9286bf1e949a8f06c7be6e8b19b3ef2c20fc"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/val-2026.log",
+      "bytes": 103484,
+      "sha256": "a8a9d706642f2e0b901f192313f5704d9d93406ef92aa07d20de75700fefce5d"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/reports/val-42.log",
+      "bytes": 104399,
+      "sha256": "65c7e79bfaac0a123a0d519105c85d22627552a8917b4a36b3a449574b8ec652"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/best.pt",
+      "bytes": 30146061,
+      "sha256": "b899e6776045ca16e5793d8c04e5eb8c04373437f20d400598132e814295cc0e"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/config.json",
+      "bytes": 2561,
+      "sha256": "d092cc01af6b3ccbee21a3db68d67f1c8673d4bd8d7b562c7223f0d85c6e8af2"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/data-audit.json",
+      "bytes": 1653,
+      "sha256": "09e5a0cd1963aadcb23cf33998384b7ca17bb0fe089fb051ef2320afa3892e2e"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/environment.json",
+      "bytes": 205,
+      "sha256": "77c38a0ecb1756ba1c49b81627ae5d4e571957f1a3b445eab7e8e4244f2b8cfe"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/gloss-to-id.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/history.json",
+      "bytes": 86633,
+      "sha256": "d207e94f160d6cd2d149635ecc713c05325d03f1e649fe7d9ffbc2a2f992ad4c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/diagnostic-overfit20/last.pt",
+      "bytes": 30168973,
+      "sha256": "34ab795d7462ba8eb14c95f8af33e753615540becc00e68fd5ad00d094381b1f"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/best.pt",
+      "bytes": 30105357,
+      "sha256": "81f5ec5640c311e014f29e162aae305416d3397470ecb436ac34c863d35d5ce0"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/config.json",
+      "bytes": 2553,
+      "sha256": "db57dbed69e9ff0dbc8b8b236c9d679da3f2aee8d48d12947ed77e6f21be458b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/data-audit.json",
+      "bytes": 106749,
+      "sha256": "9937334d1e7af2d46c764b5aa74dbc5e8c19f501c84ebd70191bb95d53437fad"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/environment.json",
+      "bytes": 205,
+      "sha256": "77c38a0ecb1756ba1c49b81627ae5d4e571957f1a3b445eab7e8e4244f2b8cfe"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/gloss-to-id.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/history.json",
+      "bytes": 13085,
+      "sha256": "d6acae8736b10eba99b4df8dd8510122b65e5f9f9928e6f68c535cc6ff007835"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-123/last.pt",
+      "bytes": 30111117,
+      "sha256": "aa9b235169211eab3b9f2f86251a015459b47af8288ce744e7560a4bf7f6ca67"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/best.pt",
+      "bytes": 30120845,
+      "sha256": "5fe5691649f9046c74b916a7b4f9be75cc02e9f908491cf3edcf938fcbe4fae2"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/config.json",
+      "bytes": 2555,
+      "sha256": "309184dfbc4b8dbb21f89b9f0842f051b07d02fd65a1383cb23280e68cf81209"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/data-audit.json",
+      "bytes": 106749,
+      "sha256": "9937334d1e7af2d46c764b5aa74dbc5e8c19f501c84ebd70191bb95d53437fad"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/environment.json",
+      "bytes": 205,
+      "sha256": "77c38a0ecb1756ba1c49b81627ae5d4e571957f1a3b445eab7e8e4244f2b8cfe"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/gloss-to-id.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/history.json",
+      "bytes": 35160,
+      "sha256": "5de838eb80f1079c4747eb8dc77d53a47a21a556017709d53929bfdfb1302780"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-2026/last.pt",
+      "bytes": 30126605,
+      "sha256": "2571d96856e5b86b7cf0298a28dedd1d73a1c17fabb59cdb6e35803410d19b0c"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/best.pt",
+      "bytes": 30116237,
+      "sha256": "3ab88074657215bc2eecc53a22fdeccb88154db96589be4b921d1da9dcaf0863"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/config.json",
+      "bytes": 2551,
+      "sha256": "860545398dc5d3a36583d7cc5001f5f20f4db1f70192ed76a5210c2bd02faa8b"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/data-audit.json",
+      "bytes": 106749,
+      "sha256": "9937334d1e7af2d46c764b5aa74dbc5e8c19f501c84ebd70191bb95d53437fad"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/environment.json",
+      "bytes": 205,
+      "sha256": "77c38a0ecb1756ba1c49b81627ae5d4e571957f1a3b445eab7e8e4244f2b8cfe"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/gloss-to-id.json",
+      "bytes": 845,
+      "sha256": "43d29f95583f7b2fa711f672481c770388db2bca07d14805e92460108a7cc145"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/history.json",
+      "bytes": 28632,
+      "sha256": "bf8c97572c79ae1d5e568760e9a9fe04d242138dcbbb93053b92432d6bc03598"
+    },
+    {
+      "path": "ai/artifacts/sentence-tcn-benchmark-v1/runs/tcn/seed-42/last.pt",
+      "bytes": 30121997,
+      "sha256": "d6adcac7b7db8d9fb8068b925e845977bc6d7548dd277cd1def35184d017076e"
+    },
+    {
+      "path": "ai_cv_ignore/TCN_training_benchmark.md",
+      "bytes": 6111,
+      "sha256": "4b11672d4f6f93e37e10d64ff1a401c96e0fe08424fbd657b71448809c8a77de"
+    }
+  ],
+  "shared_source_sha256": {
+    "__init__.py": "2f9a8be0775bd07403d2466baf65f8caea35e19ba98c050e4035f19695b2a87e",
+    "aihub_openpose_adapter.py": "4c8ca0478fd537314edae35b14716cfcba3781f45a399c60df116717bd957e28",
+    "benchmark.py": "6392d50db6ebf25f32b27ab60c63c284bd65e4d2d30eddd4635a9e9a18a04adc",
+    "benchmark_model_size.py": "acdf13421e7889f229a650994744e5fec5135ea2af3a134b7e8f1e6703d66abc",
+    "benchmark_sentence_latency.py": "e0d63868dd3607bf88f3cf85c0a4794c55ac3131f9b931a78dc1f07107f2783b",
+    "benchmark_sequence.py": "518c4fa8c89756493e25a92d48bdae276fe67d8d163ba1b5b3e8a29a77a96dad",
+    "build_manifest.py": "3a0feea6269f11f84371364b7a5216741585b0b42ee54b4842f1590bfa4a995d",
+    "build_sentence_features.py": "1c6ff232ea6523617810d80f899b074223863c216ed8aabd09bde4378863fd44",
+    "build_sentence_manifest.py": "dd3e92cab0e02d543c4c30bd5ac1e8e6f832aab12eb0f27d0278f95545462a6d",
+    "build_shards.py": "ad69cad6f65b7de276182480eaa5ad86875a87230c6447655675ab077b603afc",
+    "canonical_json.py": "716c3c6a05da23f5b00f0457f37baf0b10240bd246c881592de1e5ce47942e56",
+    "canonical_schema.py": "474287591e0a974ab0ba2d2d155f545510b1f938019e4e1afa676d51c8b25e14",
+    "dataset.py": "630e31a1de07415e52b9fe8dfb5b49df011a5d06ca548c77f249d5f1c9155d78",
+    "evaluate.py": "6ea19d1338166f8181c16398675ee8be0ce9d586e069c9ed96487f537d439ea2",
+    "evaluate_sequence.py": "78391eedbf23a567521c205feb66b707fba87e84e28fe91b2b4a0bff6a68212e",
+    "export.py": "f26c52ffb17d23e35cf52339988fc1af0fecff83df7b7c7bfaa491e4377e281e",
+    "export_sequence.py": "96675dc97cb78b469b81b71d0c5decd4aa6d8735d9d23768f742000e9f14b6be",
+    "extract_mediapipe.py": "573ce73d79d54423df30fecae507f9171a7ae921d7c5f69c66ae0d7ce958fd4c",
+    "freeze_sequence_protocol.py": "e03bb8fac7b6c7586f5b1e011d83522ac652253c1f688f333217d0a3a3eae7aa",
+    "metrics.py": "45ea4966a189dc180f8f3e114ffaf32496c702312d6b5f7025ea368dc2b40a93",
+    "model.py": "145d7ff5d32d25ac18d329b8e4bf21e957aa6f2e78badedf1cabaf4b3c742730",
+    "prepare_sentence_benchmark.py": "5baec4bb46c1321ff0fa4e0f62d00e0d950ceb6a68cf0cdf5eb3f2916397293a",
+    "prepare_word49.py": "3abba5c08630b29ddbcb9a20639e25c6f16c2ef7b98b6b59806a27da312b7fd4",
+    "preprocess.py": "630eb122c0ae2cdda45507869cf690e1a15b8c9f5e61a50282a2175d516b9be1",
+    "recover_stgcn_diagnostic.py": "28002b7fa3397455833dee5c1df1370a6f5259b6d9ba32bf7a0ecc88cb8d906c",
+    "render_overlays.py": "64e7c5d6b458fc358bcad77ecc05f2e7f9d816c205459271ef519bdc2b578dd4",
+    "report_sentence_benchmark.py": "6ca40dce35198c2959ce6ecd95c71e2a362b8f5566692df7cf0083449002821b",
+    "report_stgcn_benchmark.py": "9005264def781b76f5739720c4ff75a8ad39c5b455e12d33b0145d6d04887345",
+    "report_tcn_benchmark.py": "594222d7faf839fdaa9dc41049f78b71dbceb2ad96d6afa7266fc813e0979704",
+    "select_sentence_keypoints.py": "9738a32090ad6f4b595569a26200eb6d437b3ddf849391948437383f5d9ff607",
+    "sentence_metrics.py": "d6c99917de74c27efce7885876c41edad7a72dce8da370c40a3419ff79d5d37b",
+    "sentence_runtime.py": "dff0e32e8514714c1f278a11b49a28aea99e46720677fd48d205d6c2623b8e76",
+    "sentence_session.py": "beb7ef9b3ad9bac26b31b0e50a35dcf44480156af83b66db6d81d3839ac911ed",
+    "sentence_stgcn.py": "3edab73bf48df8260035d9b6c9fa03541b20b92e7539ec9585f8f7ce405c53ce",
+    "sentence_tcn.py": "ac1414894f2b946b833c0c05f1febbe979ced1af0aa533cc3055c45e77a639fc",
+    "sequence.py": "87a23f38984cdd46b9200ca30e15b5f511544e755580902a5878709a77772a26",
+    "session.py": "2281975f83dbc32226c7eaa910e6173a3706707bc2c45d4365cdb7acf3af376a",
+    "split_manifest.py": "f6e774d220aaa70070946b2bc52c4a7a3cb681d2ef453cdd45f4474c75535016",
+    "train.py": "043816fbb1dceac455eb07c0f333a127bcc8a691472d394e23a5cffcfd386b9f",
+    "train_sequence.py": "08702ed082f8cf1f81585289c8c0e5db96b799f52f66ac0cebca78ea53ebc98b",
+    "verify_sentence_deployment.py": "b1d0b6d9cd46413a197975f433e592f4cd074564e11a2e18171d6efcbc723931",
+    "webcam_demo.py": "2ab6a51d600846a61695012825fb3fbc7488f1d06f8160c03df884602b194272"
+  },
+  "bounded_runtime_sha256": "3f44bbbde69057a0d51ea2611359d132a2b1d80bde820f2a03e55e7df1ddb3d2",
+  "note": "Existing CPU TCN outputs and report are immutable. Active ST-GCN source, environment and outputs are not modified."
+}
