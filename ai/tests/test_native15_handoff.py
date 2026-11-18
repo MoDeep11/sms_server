@@ -8,6 +8,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 
 from cv_pipeline.inference_worker import InferenceWorker
@@ -17,6 +18,13 @@ from cv_pipeline.sequence import file_sha256
 from sign_recognition.inference import NativeSession
 from sign_recognition.models import Recognizer
 from sign_recognition.preprocessing import preprocess_landmarks, validate_features
+
+# sign_recognition.training.train pulls in sign_recognition.training.engine,
+# which imports sklearn. scikit-learn only ships in ai/requirements-cv-dev.txt
+# (the CV-only dev environment), not in ai/requirements-dev.txt (what
+# `make install-ai` / the default `make test` installs). Skip this module
+# instead of failing collection when it isn't present.
+pytest.importorskip("sklearn")
 from sign_recognition.training.train import prepare_manifest
 
 

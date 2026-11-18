@@ -44,6 +44,14 @@ COPY --from=builder /workspace/ai/.venv /app/.venv
 COPY --from=builder /workspace/ai/src /app/src
 COPY --from=builder /workspace/ai/sign_recognition /app/sign_recognition
 
+# cv_service.py's default --limits path is ROOT/'ai/config/cv-service-limits.json',
+# where ROOT = Path(__file__).resolve().parents[3]. That resolves to the repo root
+# when running from a checkout (ai/src/cv_pipeline/cv_service.py), but inside this
+# image cv_service.py sits at /app/src/cv_pipeline/cv_service.py, so parents[3] is
+# "/" instead -- the default path would 404. Copy the file to a container-local path
+# and pass it explicitly rather than relying on that default.
+COPY ai/config/cv-service-limits.json /app/config/cv-service-limits.json
+
 ENV PATH="/app/.venv/bin:$PATH"
 # /app/src for cv_pipeline, /app for sign_recognition (it lives at ai/sign_recognition,
 # not ai/src/sign_recognition).
@@ -55,4 +63,4 @@ ENV PYTHONPATH="/app/src:/app"
 
 EXPOSE 50052
 
-CMD ["python", "-m", "cv_pipeline.cv_service", "--bind", "0.0.0.0:50052"]
+CMD ["python", "-m", "cv_pipeline.cv_service", "--bind", "0.0.0.0:50052", "--limits", "/app/config/cv-service-limits.json"]
