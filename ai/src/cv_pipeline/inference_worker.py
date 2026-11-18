@@ -1,6 +1,7 @@
 """One immutable model/profile per process; bounded, deadline-aware inference."""
 from __future__ import annotations
 
+import json
 from copy import copy
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
@@ -18,12 +19,20 @@ class InferenceDeadline(RuntimeError):pass
 
 class InferenceWorker:
     def __init__(self, checkpoint: Path, profile: Path, *, device='cpu', max_inflight=8) -> None:
-        self.base = SentenceSession(checkpoint, profile=profile, device=device, input_source='mediapipe')
-        if (self.base.checkpoint['model_name'] != 'tcn' or self.base.profile.get('seed') != 42
+        native = json.loads(profile.read_text()).get('schema_version') == 'sms-native15-profile-v1'
+        if native:
+            from sign_recognition.inference import NativeSession
+            self.base = NativeSession(checkpoint, profile=profile, device=device, input_source='mediapipe')
+        else:
+            self.base = SentenceSession(checkpoint, profile=profile, device=device, input_source='mediapipe')
+        if not native and (self.base.checkpoint['model_name'] != 'tcn' or self.base.profile.get('seed') != 42
                 or self.base.profile.get('input_adaptation') != 'restore30'):
             raise ValueError('Service v1 requires the evaluated TCN/restore30 deployment')
         self.checkpoint_sha256, self.profile_sha256 = file_sha256(checkpoint), file_sha256(profile)
-        self.model_version = 'tcn-seed42-' + self.checkpoint_sha256[:12]
+        self.model_version = self.base.checkpoint['model_name'] + (
+            '-native15-' if native else '-seed42-') + self.checkpoint_sha256[:12]
+        self.time_policy = ('mediapipe-capture15-nearest-grid-v1-native15' if native
+                            else 'mediapipe-capture15-nearest-grid-v1-restore30')
         self.capacity = BoundedSemaphore(max_inflight)
         self.lock = Lock()
         self.priority = Lock()
@@ -49,12 +58,15 @@ class InferenceWorker:
                 started = time.monotonic()
                 session = copy(self.base)  # shared eval model; per-call metadata/profile overrides
                 if not non_manual or preview:
-                    session.profile = {**self.base.profile, 'question':{
-                        **self.base.profile['question'], 'model':None, 'calibrator':None}}
+                    if hasattr(session, 'question_enabled'):
+                        session.question_enabled = False
+                    else:
+                        session.profile = {**self.base.profile, 'question':{
+                            **self.base.profile['question'], 'model':None, 'calibrator':None}}
                 result = session.predict_features(features)
                 result.setdefault('input_frames', len(features))
                 result.setdefault('model_frames', 0)  # rejected inputs never ran the model
-                result['time_policy'] = 'mediapipe-capture15-nearest-grid-v1-restore30'
+                result['time_policy'] = self.time_policy
                 if not non_manual or preview:
                     result.update(is_question=None, question_confidence=None, question_score=None,
                                   question_status='disabled')

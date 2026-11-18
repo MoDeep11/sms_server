@@ -1,5 +1,31 @@
 # 최종 CV 벤치마크 — 15fps·confidence·질문 판별
 
+## 2026-11-18 native 15fps 연동 자산
+
+현재 기본 모델은 **TCN seed 123**이며 직접 15fps 입력을 사용한다. 문장 모델의 지원 어휘는 50글로스다. 3개 seed의 세 구조 기준선과 두 추출기 공동 학습 TCN을 동일 REAL17에서 비교하고, REAL08 다중 글로스 WER·전체 WER의 3seed 평균으로 구성을 선정한 뒤 해당 구성 안의 최저 WER seed를 선택했다. REAL17은 기존 seed42 공개 평가와 같은 Test를 재사용한다.
+
+선정 체크포인트의 MediaPipe REAL17 3,015편 문장 완전 일치율은 **97.94%**, WER은 **0.62%**다. 최대 6epoch·단일 독립 촬영자 범위의 결과다. [패키지 실행 안내](ai/sign_recognition/README.md) · [3seed CSV](ai/sign_recognition/results/benchmark.csv) · [선정 및 해시](ai/sign_recognition/results/selection.json)
+
+가중치는 [별도 Release](https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b)의 best.pt를 ai/sign_recognition/checkpoints/best.pt에 둔다. 매칭된 inference_profile.json과 vocabulary.json은 저장소와 Release에 함께 제공한다. 모델·전처리는 기존 cv_pipeline을 재사용하며 ai/sign_recognition 아래에 학습·평가·Landmark 추론 진입점을 제공한다.
+
+```bash
+python -m pip install -e './ai[service,experiments]'
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+```
+
+공통 CV proto에 CALIBRATED_NATIVE15=7을 추가했다. backend는 최신 contracts/proto/cv/v1/cv_service.proto로 클라이언트를 다시 생성하고 이 보정 상태를 정상 결과로 처리한다. 기존 enum 숫자와 요청·응답 필드는 보존했다. Native 입력의 model_frames와 input_frames는 같고 model_timebase_fps=15다. glosses는 순서 있는 문자열 배열이며 confidence와 is_question은 optional 계약을 따른다.
+
+실제 Landmark 및 MP4→JPEG→gRPC→MediaPipe→FLUSH 경로, 질문 비활성·preview를 검사했다. [검증 기록](ai/sign_recognition/results/verification.json)에 실행 범위를 기록한다. backend·LLM·TTS의 실제 배포 환경 전체 경로와 자연 카메라 일반화는 팀 연동 단계에서 확인한다.
+
+| 구성 | Seed 수 | 문장 완전 일치율 평균 ± SD | WER 평균 ± SD | Macro-F1 평균 ± SD |
+|---|---:|---:|---:|---:|
+| bilstm-mediapipe-sentence | 3 | 96.53% ± 1.13pp | 1.11% ± 0.40pp | 98.67% ± 0.58pp |
+| stgcn-mediapipe-sentence | 3 | 46.40% ± 11.14pp | 17.61% ± 3.69pp | 73.86% ± 4.70pp |
+| tcn-md-joint-all | 3 | 97.80% ± 0.34pp | 0.69% ± 0.10pp | 99.18% ± 0.21pp |
+| tcn-mediapipe-sentence | 3 | 96.51% ± 1.64pp | 1.07% ± 0.50pp | 98.73% ± 0.79pp |
+
+## 이전 배포 벤치마크 기록
+
 모델 비교 완료: **2026-10-28 19:42 KST**. 진행 현황 갱신: **2026-10-28**. 기준 실험: `ai/artifacts/cv15-final-v2`. 기계 판독 근거는 [최종 evidence](ai/config/cv15-final-evidence.json), 현재 구현은 [CV 인수인계](cv_ai.md), 실행 검사는 [서비스 검증 기록](ai/config/cv-service-verification.json)을 따른다. 과거 자료는 로컬 `cv_ai_ignore/`에 통합 보관하며 Git에서 제외한다.
 
 ## 0. 현재 진행사항과 평가 범위

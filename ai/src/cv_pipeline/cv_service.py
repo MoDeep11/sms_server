@@ -12,6 +12,7 @@ from threading import BoundedSemaphore, Event, Lock, Thread
 import uuid
 
 import grpc
+import sign_recognition
 
 from .inference_worker import InferenceWorker
 from .proto.cv.v1 import cv_service_pb2 as pb, cv_service_pb2_grpc as rpc
@@ -19,6 +20,7 @@ from .stream_session import CvFault, StreamLimits, StreamManager
 
 LOG=logging.getLogger(__name__)
 ROOT=Path(__file__).resolve().parents[3]
+NATIVE_PACKAGE = Path(sign_recognition.__file__).resolve().parent
 
 
 class CvServicer(rpc.CvServiceServicer):
@@ -126,8 +128,8 @@ def create_server(servicer,bind='127.0.0.1:50051',*,max_streams=8):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--bind',default='127.0.0.1:50051')
-    p.add_argument('--checkpoint',type=Path,default=ROOT/'ai/artifacts/sentence-tcn-gpu-benchmark-v1/runs/tcn/seed-42/best.pt')
-    p.add_argument('--profile',type=Path,default=ROOT/'ai/config/inference_profiles/tcn-seed-42.json')
+    p.add_argument('--checkpoint',type=Path,default=NATIVE_PACKAGE/'checkpoints/best.pt')
+    p.add_argument('--profile',type=Path,default=NATIVE_PACKAGE/'inference_profile.json')
     p.add_argument('--limits',type=Path,default=ROOT/'ai/config/cv-service-limits.json')
     p.add_argument('--device',choices=['cpu','cuda','auto'],default='cpu')
     p.add_argument('--threads',type=int,default=4)

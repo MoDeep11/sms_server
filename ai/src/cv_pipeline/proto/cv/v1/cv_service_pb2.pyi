@@ -49,6 +49,7 @@ class CalibrationStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     INSUFFICIENT_CALIBRATION_DATA: _ClassVar[CalibrationStatus]
     PARTIAL_NOT_CALIBRATED: _ClassVar[CalibrationStatus]
     TRANSFERRED_OPENPOSE15_UNVALIDATED: _ClassVar[CalibrationStatus]
+    CALIBRATED_NATIVE15: _ClassVar[CalibrationStatus]
 
 class QuestionStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -120,6 +121,7 @@ INPUT_REJECTED: CalibrationStatus
 INSUFFICIENT_CALIBRATION_DATA: CalibrationStatus
 PARTIAL_NOT_CALIBRATED: CalibrationStatus
 TRANSFERRED_OPENPOSE15_UNVALIDATED: CalibrationStatus
+CALIBRATED_NATIVE15: CalibrationStatus
 QUESTION_STATUS_UNSPECIFIED: QuestionStatus
 QUESTION_OK: QuestionStatus
 INSUFFICIENT_FACE_DATA: QuestionStatus

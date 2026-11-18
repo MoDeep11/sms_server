@@ -4,7 +4,8 @@ from __future__ import annotations
 from .canonical_schema import FEATURE_VERSION
 from .proto.cv.v1 import cv_service_pb2 as pb
 
-CALIBRATION = {'calibrated_openpose15':pb.CALIBRATED_OPENPOSE15, 'out_of_domain':pb.OUT_OF_DOMAIN,
+CALIBRATION = {'calibrated_native15':pb.CALIBRATED_NATIVE15,
+               'calibrated_openpose15':pb.CALIBRATED_OPENPOSE15, 'out_of_domain':pb.OUT_OF_DOMAIN,
                'input_rejected':pb.INPUT_REJECTED, 'insufficient_calibration_data':pb.INSUFFICIENT_CALIBRATION_DATA,
                'partial_not_calibrated':pb.PARTIAL_NOT_CALIBRATED,
                'transferred_openpose15_unvalidated':pb.TRANSFERRED_OPENPOSE15_UNVALIDATED}
@@ -44,7 +45,7 @@ def result_message(value: dict, *, utterance_id: str, processed: int, revision: 
 def quality_fallback(result: pb.CvResult, threshold: float) -> pb.Fallback | None:
     if result.quality_status==pb.INVALID_INPUT:reason=pb.INSUFFICIENT_LANDMARKS
     elif not result.glosses:reason=pb.EMPTY_RECOGNITION
-    elif result.calibration_status not in (pb.CALIBRATED_OPENPOSE15,pb.TRANSFERRED_OPENPOSE15_UNVALIDATED) or not result.HasField('confidence'):
+    elif result.calibration_status not in (pb.CALIBRATED_OPENPOSE15,pb.TRANSFERRED_OPENPOSE15_UNVALIDATED,pb.CALIBRATED_NATIVE15) or not result.HasField('confidence'):
         reason=pb.UNCALIBRATED_DOMAIN
     elif result.confidence<threshold:reason=pb.LOW_CONFIDENCE
     else:return None

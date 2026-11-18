@@ -1,5 +1,15 @@
 # CV 내부 서비스 연결 안내
 
+## 2026-11-18 native15 기본 모델
+
+최신 배포 자산과 설치 방법은 [sign_recognition 안내](../ai/sign_recognition/README.md)를 따른다. 현재 기본 모델은 TCN seed 123이며 입력과 모델 시간축은 모두 15fps다. 준비된 best.pt와 inference_profile.json의 해시가 일치해야 한다.
+
+공통 proto의 CalibrationStatus에 **CALIBRATED_NATIVE15=7**이 추가됐다. backend 클라이언트를 최신 proto로 생성하고, 이 값과 confidence를 정상 native15 결과로 처리한다. 부족한 관측·빈 글로스·저신뢰 결과는 기존 FALLBACK 경로를 따른다. Python 서비스의 정상적인 최종 응답은 해당 보정 상태, model_timebase_fps=15, 같은 input_frames/model_frames를 포함한다.
+
+요청·응답의 기존 필드 번호와 enum 값은 유지한다. 실제 JPEG 스트리밍 검증 범위는 [검증 기록](../ai/sign_recognition/results/verification.json)에 있다.
+
+## 기존 계약 세부 사항
+
 `proto/cv/v1/cv_service.proto`는 backend↔CV 내부 gRPC 계약 `sms.cv.v1`이다. 공통 STOMP/Protobuf 외부 API의 대체 구현이 아니다. **backend 코드는 이번 작업에서 수정하지 않았다.** 프론트·backend 공통 봉투, 인증, DB 저장/ACK, LLM/TTS는 각 담당자가 연결한다.
 
 현재 TCN seed42를 한 번 로드해 공유하고, JPEG 추출과 문장별 상태는 독립 관리한다. 보정·가중치 파일을 변경하지 않았다. Python bindings는 `ai/src/cv_pipeline/proto/cv/v1/`에 포함돼 있다. Java 클래스는 package `com.sms.cv.v1`로 생성하면 된다. 다른 언어의 생성/실서비스 연동은 해당 담당자의 검증이 필요하다.
