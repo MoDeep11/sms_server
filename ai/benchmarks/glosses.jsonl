@@ -1,0 +1,10 @@
+{"glosses":["머리","아프다"],"is_question":false,"domain_context":"외래 진료"}
+{"glosses":["배","언제부터","아프다"],"is_question":true,"domain_context":"문진"}
+{"glosses":["약","먹다","후","어지럽다"],"is_question":false,"domain_context":"복약 상담"}
+{"glosses":["열","있다"],"is_question":true,"domain_context":"문진"}
+{"glosses":["오른쪽","무릎","아프다"],"is_question":false,"domain_context":"정형외과"}
+{"glosses":["숨","쉬다","힘들다"],"is_question":false,"domain_context":"응급실"}
+{"glosses":["약","하루","몇 번","먹다"],"is_question":true,"domain_context":"복약 상담"}
+{"glosses":["기침","삼 일"],"is_question":false,"domain_context":"문진"}
+{"glosses":["주사","맞다","괜찮다"],"is_question":true,"domain_context":"처치실"}
+{"glosses":["가슴","통증","없다"],"is_question":false,"domain_context":"문진"}

@@ -1,0 +1,181 @@
+package modeep.backend.translation
+
+import io.grpc.Status
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import io.mockk.verifyOrder
+import modeep.backend.shared.TranslationMode
+import modeep.backend.shared.TranslationStatus
+import modeep.backend.translation.ai.AiResult
+import modeep.backend.translation.ai.AiTranslationClient
+import modeep.backend.translation.protocol.request.AudioChunk
+import modeep.backend.translation.protocol.request.AudioInput
+import modeep.backend.translation.protocol.request.CommitCommand
+import modeep.backend.translation.protocol.request.CommitInput
+import modeep.backend.translation.protocol.request.MediaChunk
+import modeep.backend.translation.protocol.response.AckData
+import modeep.backend.translation.protocol.response.FallbackData
+import modeep.backend.translation.protocol.response.FinalData
+import modeep.backend.translation.protocol.response.TranslationResponse
+import modeep.backend.translation.transport.TranslationSessionSender
+import org.junit.jupiter.api.Test
+import org.springframework.data.redis.RedisConnectionFailureException
+import org.springframework.messaging.support.MessageBuilder
+import org.springframework.web.socket.CloseStatus
+import org.springframework.web.socket.messaging.SessionDisconnectEvent
+import java.time.Instant
+import java.util.*
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class TranslationAiBridgeTests {
+    private val requestId = UUID.fromString(REQUEST_ID)
+    private val onResult = slot<(AiResult) -> Unit>()
+    private val sentChunks = mutableListOf<Int>()
+    private val pushed = mutableListOf<TranslationResponse>()
+    private val client = mockk<AiTranslationClient>(relaxed = true) {
+        every { open(any(), any(), any(), capture(onResult)) } returns true
+        every { send(any()) } answers {
+            sentChunks += firstArg<MediaChunk>().sequence
+            true
+        }
+        every { commit(any()) } returns true
+    }
+    private val sender = mockk<TranslationSessionSender> { every { send(any(), any()) } answers { pushed += secondArg<TranslationResponse>() } }
+    private val stored = mutableMapOf<UUID, ByteArray>()
+    private val speech = mockk<SynthesizedSpeechStore> {
+        every { save(any(), any()) } answers {
+            stored[firstArg()] = secondArg()
+            "https://api.example.com/api/v1/translations/${firstArg<UUID>()}/speech"
+        }
+    }
+    private val bridge = TranslationAiBridge(client, sender, speech)
+    private val ack = TranslationResponse("ACK", requestId, data = AckData(TranslationStatus.PROCESSING, 3, duplicate = false))
+
+    @Test
+    fun `첫 청크에서 스트림을 열고 순서가 어긋나 저장된 청크는 앞 번호가 채워진 뒤 순서대로 넘긴다`() {
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(3))
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(2))
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(2))
+
+        verify(exactly = 1) { client.open(SESSION_ID, requestId, TranslationMode.SPEECH_TO_TEXT, any()) }
+        assertEquals(listOf(1, 2, 3), sentChunks)
+    }
+
+    @Test
+    fun `COMMIT은 ACK를 먼저 보낸 뒤 AI에 넘긴다`() {
+        (1..3).forEach { bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(it)) }
+
+        assertNull(bridge.committed(SESSION_ID, commit(3), ack))
+
+        verifyOrder {
+            sender.send(SESSION_ID, ack)
+            client.commit(match { it.input.lastSequence == 3 })
+        }
+        assertSame(ack, bridge.committed(SESSION_ID, commit(3), ack))
+        verify(exactly = 1) { client.commit(any()) }
+    }
+
+    @Test
+    fun `AI로 보낸 청크가 저장된 청크와 맞지 않으면 commit 대신 오류를 돌려준다`() {
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+
+        assertEquals("MODEL_UNAVAILABLE", bridge.committed(SESSION_ID, commit(3), ack)?.error?.code)
+        assertEquals("MODEL_UNAVAILABLE", bridge.committed(SESSION_ID, commit(3).copy(requestId = UUID.randomUUID()), ack)?.error?.code)
+        verify(exactly = 0) { client.commit(any()) }
+    }
+
+    @Test
+    fun `최종 결과는 FINAL로 보내고 합성 음성은 임시 URL로 바꾼다`() {
+        bridge.chunkStored(SESSION_ID, TranslationMode.SIGN_TO_SPEECH, audio(1))
+
+        onResult.captured(AiResult.Final(requestId, "안녕하세요", null, AiResult.Speech(byteArrayOf(1, 2), 900), 120))
+
+        val final = pushed.single()
+        assertEquals("FINAL", final.type)
+        val data = assertIs<FinalData>(final.data)
+        assertEquals(TranslationMode.SIGN_TO_SPEECH, data.mode)
+        assertNull(data.result.confidence)
+        assertEquals("https://api.example.com/api/v1/translations/$requestId/speech", data.result.speech!!.audioUrl)
+        assertEquals("WAV", data.result.speech.encoding)
+        assertTrue(stored[requestId]!!.contentEquals(byteArrayOf(1, 2)))
+    }
+
+    @Test
+    fun `합성 음성을 저장하지 못하면 재시도 가능한 저장 오류를 보낸다`() {
+        every { speech.save(any(), any()) } throws RedisConnectionFailureException("redis down")
+        bridge.chunkStored(SESSION_ID, TranslationMode.SIGN_TO_SPEECH, audio(1))
+
+        onResult.captured(AiResult.Final(requestId, "안녕하세요", 0.9, AiResult.Speech(byteArrayOf(1), 900), 120))
+
+        val error = pushed.single()
+        assertEquals("STORAGE_UNAVAILABLE", error.error?.code)
+        assertTrue(error.error!!.retryable)
+    }
+
+    @Test
+    fun `fallback과 AI 오류를 FE 응답으로 바꾼다`() {
+        fun pushedFor(result: AiResult): TranslationResponse {
+            pushed.clear()
+            val bridge = TranslationAiBridge(client, sender, speech)
+            bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+            onResult.captured(result)
+            return pushed.single()
+        }
+
+        val fallback = pushedFor(AiResult.Fallback(requestId, "POOR_INPUT_QUALITY", null, "다시 시도해 주세요.", true))
+        assertEquals("FALLBACK", fallback.type)
+        assertEquals("POOR_INPUT_QUALITY", assertIs<FallbackData>(fallback.data).result.reason)
+
+        assertEquals("MODE_INPUT_MISMATCH", pushedFor(AiResult.Error(requestId, "MODE_INPUT_MISMATCH", "x", false)).error?.code)
+        assertEquals("INTERNAL_ERROR", pushedFor(AiResult.Error(requestId, "INVALID_MESSAGE", "x", true)).error?.code)
+        assertEquals("MODEL_UNAVAILABLE", pushedFor(AiResult.Failed(requestId, Status.Code.UNAVAILABLE, null)).error?.code)
+        assertEquals("PROCESSING_TIMEOUT", pushedFor(AiResult.TimedOut(requestId)).error?.code)
+    }
+
+    @Test
+    fun `결과가 나온 요청은 더 넘기지 않고 스트림을 다시 열지 않는다`() {
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+        onResult.captured(AiResult.Error(requestId, "INVALID_MEDIA", "x", false))
+
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(2))
+
+        assertEquals(listOf(1), sentChunks)
+        verify(exactly = 1) { client.open(any(), any(), any(), any()) }
+        assertSame(ack, bridge.committed(SESSION_ID, commit(2), ack))
+    }
+
+    @Test
+    fun `스트림을 여는 중 예외가 나면 오류 결과로 알린다`() {
+        every { client.open(any(), any(), any(), any()) } throws IllegalStateException("channel shutdown")
+
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+
+        assertEquals("MODEL_UNAVAILABLE", pushed.single().error?.code)
+        assertEquals(emptyList(), sentChunks)
+    }
+
+    @Test
+    fun `세션이 끊기면 진행 중인 AI 호출을 취소한다`() {
+        bridge.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+
+        bridge.sessionClosed(SessionDisconnectEvent(this, MessageBuilder.withPayload(ByteArray(0)).build(), SESSION_ID, CloseStatus.NORMAL))
+
+        verify { client.cancel(requestId) }
+    }
+
+    private fun audio(sequence: Int) = AudioChunk(
+        requestId = requestId,
+        timestamp = Instant.parse("2026-09-06T12:05:01.000Z"),
+        sequence = sequence,
+        input = AudioInput(Instant.parse("2026-09-06T12:05:00.000Z"), "PCM_S16LE", 16000, 1, 1000, "AAA="),
+    )
+
+    private fun commit(lastSequence: Int) = CommitCommand(requestId, Instant.parse("2026-09-06T12:05:03.200Z"), CommitInput(lastSequence, "USER_FINISHED"))
+}

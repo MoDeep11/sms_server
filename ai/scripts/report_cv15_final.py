@@ -220,11 +220,11 @@ MediaPipe 경로는15fps 목표, PTS 우선/불가 시 FPS 추정, 실제 도착
 현재 공유 실행 경로는 CV 내부 서비스다. 설치·backend 연결 계약은 [서비스 안내](contracts/README.md)를 따른다. 모델 가중치는 별도 전달 자산이다.
 
 ```bash
-python -m pip install -e './ai[service]'
+python -m pip install -r ai/requirements-cv.txt
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```
 
-기존 개발 가상환경에서는 `PYTHONPATH=ai/src .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.
+기존 개발 가상환경에서는 `PYTHONPATH=ai/src:ai .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.
 
 로컬 보관 자료가 있는 서버에서만 노트북 전달 패키지를 생성할 수 있다.
 

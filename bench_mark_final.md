@@ -9,7 +9,7 @@
 가중치는 [별도 Release](https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b)의 best.pt를 ai/sign_recognition/checkpoints/best.pt에 둔다. 매칭된 inference_profile.json과 vocabulary.json은 저장소와 Release에 함께 제공한다. 모델·전처리는 기존 cv_pipeline을 재사용하며 ai/sign_recognition 아래에 학습·평가·Landmark 추론 진입점을 제공한다.
 
 ```bash
-python -m pip install -e './ai[service,experiments]'
+python -m pip install -r ai/requirements-cv-dev.txt
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 ```
 
