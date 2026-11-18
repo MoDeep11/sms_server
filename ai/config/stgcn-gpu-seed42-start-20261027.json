@@ -1,0 +1,63 @@
+{
+  "recorded_utc": "2026-10-27T09:57:08.549745+00:00",
+  "experiment_root": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-stgcn-gpu-seed42-v1",
+  "service": "sms-stgcn-gpu-seed42-20261027.service",
+  "training_config": {
+    "seed": 42,
+    "device": "cuda",
+    "device_resolved": "cuda",
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "early_stopping": 10,
+    "dropout": 0.3,
+    "resume": null,
+    "init_isolated_checkpoint": null,
+    "transfer": null,
+    "feature_sets": {
+      "train": "30f2839f2a11fe42a86b968e809b86cbee8dcff1b5bfce02a8164cbf4e8ae6df",
+      "val": "7a66ac1ed825afcb7b7721aed45985a2ed3fa65a145bbbdcd07385e2444d7996"
+    },
+    "model_args": {
+      "input_size": 465,
+      "node_width": 64,
+      "num_layers": 4,
+      "dropout": 0.3,
+      "kernel_size": 9,
+      "dilations": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "global_width": 128,
+      "fusion_width": 256,
+      "graph_sha256": "4f8cf656570bec85f860fc0fabcd0fdd51301f55e0e315eec2761a457c19d2bb",
+      "graph_mode": "physical",
+      "model_contract_version": "sms-stgcn-ctc-v1"
+    }
+  },
+  "environment": {
+    "python": "3.10.12",
+    "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+    "torch": "2.9.1+cu126",
+    "numpy": "1.26.4",
+    "cuda_build": "12.6",
+    "cuda_available": true,
+    "cuda_devices": [
+      "NVIDIA TITAN Xp"
+    ]
+  },
+  "state": {
+    "status": "running",
+    "step": "train-42",
+    "updated_utc": "2026-10-27T09:55:23.852129+00:00",
+    "training_device": "cuda",
+    "physical_gpu": "0"
+  },
+  "source_contract_sha256": "3c66efbd9c782746a109c3a92ef5e2a422f7ee6fd0a01b1590718344e94e18dd",
+  "preserved_baseline_files_verified": 175,
+  "initialization": "scratch; no CPU checkpoint loaded",
+  "latest_progress": "{\"epoch\": 1, \"seen_samples\": 4406, \"elapsed_seconds\": 70.42604158999166}"
+}

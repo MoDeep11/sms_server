@@ -1,0 +1,22 @@
+fps: 15
+precision: fp32
+epochs: 6
+patience: 4
+batch_size: 8
+learning_rate: 0.0003
+optimizer: AdamW
+weight_decay: 0.0001
+threads: 2
+seeds: [42, 123, 2026]
+architectures:
+  bilstm: {hidden_size: 192, num_layers: 2, bidirectional: true}
+  tcn: {hidden_size: 192, num_layers: 4, dilations: [1, 2, 4, 8]}
+  stgcn: {node_width: 32, num_layers: 3, dilations: [1, 2, 4], global_width: 96, fusion_width: 160}
+dropout: 0.2
+word_loss_weight: 0.3
+auxiliary_loss_weight: 0.2
+gradient_clip: 5.0
+train_signers: [REAL01, REAL02, REAL03, REAL04, REAL05, REAL07, REAL09, REAL10, REAL11, REAL12, REAL13, REAL14, REAL15, REAL16]
+calibration_signers: [REAL06]
+selection_signers: [REAL08]
+test_signers: [REAL17]

@@ -1,0 +1,37 @@
+{
+  "archive": "/home/modeep/aaa/sms-data/raw/sentence/keypoints-archives/REAL17.tar.zst",
+  "archive_sha256": "bff947dc34c4918b2035ab808cf7025c3fc095e822937a93a075a4931ea16072",
+  "restored_files": {
+    "NIA_SL_SEN0734_REAL17_F_000000000003_keypoints.json": "e3a95c9cd94ed3db3b53801919443de7811e69a0c4d86dce81dd198a8e884800",
+    "NIA_SL_SEN0734_REAL17_F_000000000010_keypoints.json": "0bb648768b66d71883c1e5944889b5d53abc22484f9d5da78317e9eb4e82b40c",
+    "NIA_SL_SEN0734_REAL17_F_000000000006_keypoints.json": "0175dc2a0629e04504fcbd656e84c6a4fab020bbf84302ac154065f6d3b369a9",
+    "NIA_SL_SEN0734_REAL17_F_000000000009_keypoints.json": "39ffd465e8910b56fe080df2015abe0975dca68981017e2266d0d96954b73661",
+    "NIA_SL_SEN0734_REAL17_F_000000000014_keypoints.json": "aab77a19c50195f7187b9ded675e82c255579dadc2140772a94f572ce9c6950c",
+    "NIA_SL_SEN0734_REAL17_F_000000000005_keypoints.json": "820e24e202b707c4f5cbdabc78d2e4fdb840a5008477dbe7b90e0a5c8196d79b",
+    "NIA_SL_SEN0734_REAL17_F_000000000013_keypoints.json": "163370711b2e6d6d6ff63c188a793b9a96409b3d956aba8887db64f6061d8c79",
+    "NIA_SL_SEN0734_REAL17_F_000000000001_keypoints.json": "e3a95c9cd94ed3db3b53801919443de7811e69a0c4d86dce81dd198a8e884800",
+    "NIA_SL_SEN0734_REAL17_F_000000000008_keypoints.json": "c1534bd1bd4d125954853917973573cd547512bc87e4088b70447d82040578ad",
+    "NIA_SL_SEN0734_REAL17_F_000000000007_keypoints.json": "b43875906815d99dcbc1042b5545ce5273775d634827174e000ec0603ac86ab8",
+    "NIA_SL_SEN0734_REAL17_F_000000000004_keypoints.json": "25b59edd4d4091223aba36adaceb3c701ad0a9fb79d61a5fac4c74e661578ed2",
+    "NIA_SL_SEN0734_REAL17_F_000000000018_keypoints.json": "0d7e1c4f136983a9e95846f095cb8e4e23014de6872b19ed1ed35676ef31ff1e",
+    "NIA_SL_SEN0734_REAL17_F_000000000015_keypoints.json": "ae682da2b2bc0e044ab877f0efe3df3ffcbd002899ec57071b27a9c42162824d",
+    "NIA_SL_SEN0734_REAL17_F_000000000011_keypoints.json": "af8b40edaa8ef0e3bc301ede9f371ffd7a0e098ba2aae2f42e74c8d15bbe6d3f",
+    "NIA_SL_SEN0734_REAL17_F_000000000016_keypoints.json": "e110114f272bab055f7746b315396a91638078a3c212c4851c5d2a86e36aad23",
+    "NIA_SL_SEN0734_REAL17_F_000000000017_keypoints.json": "ead4c72afe247aa1c926917fc8f8563f39f6e80d605e40545cdf8fbebf52754d",
+    "NIA_SL_SEN0734_REAL17_F_000000000002_keypoints.json": "e3a95c9cd94ed3db3b53801919443de7811e69a0c4d86dce81dd198a8e884800",
+    "NIA_SL_SEN0734_REAL17_F_000000000000_keypoints.json": "e3a95c9cd94ed3db3b53801919443de7811e69a0c4d86dce81dd198a8e884800",
+    "NIA_SL_SEN0734_REAL17_F_000000000012_keypoints.json": "5d29240725bb1a0b20c8d530ac0060fe48939617d68a230e0515e5d89c053210"
+  },
+  "original_rejection_policy_unchanged": true,
+  "source_directory": "/home/modeep/aaa/sms_server/ai/artifacts/sentence-stgcn-benchmark-v2/preservation/rejected-source-restoration/REAL17/NIA_SL_SEN0734_REAL17_F",
+  "verified_utc": "2026-10-27T08:21:05.011847+00:00",
+  "reason": "test-42 audit stopped after REAL17 raw sources were archived and removed; archive SHA256 and all 19 frozen source hashes matched",
+  "restored_to": "/home/modeep/aaa/sms-data/raw/sentence/keypoints-selected/REAL17/NIA_SL_SEN0734_REAL17_F",
+  "learning_and_scoring_unchanged": true,
+  "completed_training_seeds": [
+    42,
+    123,
+    2026
+  ],
+  "completed_latency_processes": 9
+}

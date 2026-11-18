@@ -1,0 +1,13 @@
+{
+  "default_model": "tcn",
+  "default_seed": 123,
+  "input_adaptation": "native15",
+  "checkpoint": "ai/sign_recognition/checkpoints/best.pt",
+  "profile": "ai/sign_recognition/inference_profile.json",
+  "checkpoint_sha256": "cd4e27b2c00b3fbd0a1483cdeaf895d4f5cbd1b99d56b6aa920e2da19def26e3",
+  "vocabulary": "ai/sign_recognition/vocabulary.json",
+  "selection_origin": "three_seed_mean_REAL08_multi_wer_then_all_wer_and_best_seed_within_recipe",
+  "test_scope": "REAL17_3015_clips_603_five_angle_utterances_reused_test",
+  "benchmark_csv": "ai/sign_recognition/results/benchmark.csv",
+  "checkpoint_release_url": "https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b"
+}

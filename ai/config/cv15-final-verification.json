@@ -1,0 +1,84 @@
+{
+  "status": "passed",
+  "preserved_experiments_verified": true,
+  "frozen_profiles_verified": 9,
+  "runtime_source_freeze_verified": true,
+  "feature_files_verified": 10629,
+  "latency_processes": 27,
+  "latency_raw_requests": 39987,
+  "percentiles_recomputed": true,
+  "question_runtime": {
+    "status": "passed",
+    "test_inputs": 1186,
+    "max_question_score_difference": 0.0,
+    "identical_question_decisions": true
+  },
+  "portable_demo_outputs": {
+    "bilstm-sample": {
+      "sha256": "10212ba41af98f78abec780b471f26127434689a4e59b80a92fdef4f5b0dbf37",
+      "status": "ok",
+      "glosses": [
+        "여기",
+        "명동",
+        "지하철"
+      ],
+      "is_question": false
+    },
+    "bilstm-question": {
+      "sha256": "32f11d90fe05185a9ffc2912bb8bbfa6688000dd7301cf6383898c465c25e3da",
+      "status": "ok",
+      "glosses": [
+        "여기"
+      ],
+      "is_question": true
+    },
+    "tcn-sample": {
+      "sha256": "9c4cfa50eb4f3ef80d71b16e16dc19d91a2a564148c9f7b9144032d5df8a6d04",
+      "status": "ok",
+      "glosses": [
+        "여기",
+        "명동",
+        "지하철"
+      ],
+      "is_question": false
+    },
+    "tcn-question": {
+      "sha256": "1a7c092437862de68b7797723b8742c72fbd9a160a1370c0d2f5513ec96fc946",
+      "status": "needs_review",
+      "glosses": [
+        "여기"
+      ],
+      "is_question": true
+    },
+    "stgcn-sample": {
+      "sha256": "0b002565ed8732e8562b5b136f3b65e43b278a13ea98bd2b39c02e865fa4ffff",
+      "status": "ok",
+      "glosses": [
+        "여기",
+        "명동",
+        "지하철"
+      ],
+      "is_question": false
+    },
+    "stgcn-question": {
+      "sha256": "8fe391ac6b11bcb366bb8cfd23dc60cd1a3680c7c87d656775352064079cd95a",
+      "status": "ok",
+      "glosses": [
+        "여기"
+      ],
+      "is_question": true
+    }
+  },
+  "mediapipe_video_smoke": {
+    "sha256": "eb1b203778fdd1b10183990bc19b7732a939f40f1dced2af24422a175cddeb0e",
+    "status": "needs_review",
+    "glosses": [
+      "여기",
+      "명동",
+      "지하철"
+    ],
+    "is_question": false,
+    "accuracy_benchmark": false
+  },
+  "regression_tests": "176 passed"
+}

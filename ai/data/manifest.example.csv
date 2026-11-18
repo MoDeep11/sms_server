@@ -1,0 +1,3 @@
+path,label,signer_id,source_type,sample_id
+/data/sample-001.json,아프다,signer-001,canonical_json,sample-001
+/data/sample-002.mp4,머리,signer-002,video,sample-002

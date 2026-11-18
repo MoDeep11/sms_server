@@ -1,0 +1,14 @@
+# CV (sign recognition) service runtime.
+#
+# Kept separate from ai/requirements.txt (the LLM/STT/TTS app): mediapipe 0.10.21
+# requires numpy<2 and protobuf<5, and has no wheels for Python>=3.13. Run this
+# service under Python 3.10-3.12 in its own virtualenv/container
+# (see ai/Dockerfile.cv), never in the same environment as ai/requirements.txt.
+numpy==1.26.4
+opencv-python-headless==4.11.0.86
+opencv-contrib-python==4.11.0.86
+pyyaml==6.0.2
+torch==2.5.1
+grpcio==1.76.0
+protobuf==4.25.9
+mediapipe==0.10.21
