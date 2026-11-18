@@ -1,5 +1,24 @@
 # CV 개발 인수인계 — 15fps 최종 통합
 
+## 2026-11-18 native 15fps 연동 자산
+
+현재 기본 모델은 **TCN seed 123**이며 직접 15fps 입력을 사용한다. 문장 모델의 지원 어휘는 50글로스다. 3개 seed의 세 구조 기준선과 두 추출기 공동 학습 TCN을 동일 REAL17에서 비교하고, REAL08 다중 글로스 WER·전체 WER의 3seed 평균으로 구성을 선정한 뒤 해당 구성 안의 최저 WER seed를 선택했다. REAL17은 기존 seed42 공개 평가와 같은 Test를 재사용한다.
+
+선정 체크포인트의 MediaPipe REAL17 3,015편 문장 완전 일치율은 **97.94%**, WER은 **0.62%**다. 최대 6epoch·단일 독립 촬영자 범위의 결과다. [패키지 실행 안내](ai/sign_recognition/README.md) · [3seed CSV](ai/sign_recognition/results/benchmark.csv) · [선정 및 해시](ai/sign_recognition/results/selection.json)
+
+가중치는 [별도 Release](https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b)의 best.pt를 ai/sign_recognition/checkpoints/best.pt에 둔다. 매칭된 inference_profile.json과 vocabulary.json은 저장소와 Release에 함께 제공한다. 모델·전처리는 기존 cv_pipeline을 재사용하며 ai/sign_recognition 아래에 학습·평가·Landmark 추론 진입점을 제공한다.
+
+```bash
+python -m pip install -e './ai[service,experiments]'
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+```
+
+공통 CV proto에 CALIBRATED_NATIVE15=7을 추가했다. backend는 최신 contracts/proto/cv/v1/cv_service.proto로 클라이언트를 다시 생성하고 이 보정 상태를 정상 결과로 처리한다. 기존 enum 숫자와 요청·응답 필드는 보존했다. Native 입력의 model_frames와 input_frames는 같고 model_timebase_fps=15다. glosses는 순서 있는 문자열 배열이며 confidence와 is_question은 optional 계약을 따른다.
+
+실제 Landmark 및 MP4→JPEG→gRPC→MediaPipe→FLUSH 경로, 질문 비활성·preview를 검사했다. [검증 기록](ai/sign_recognition/results/verification.json)에 실행 범위를 기록한다. backend·LLM·TTS의 실제 배포 환경 전체 경로와 자연 카메라 일반화는 팀 연동 단계에서 확인한다.
+
+## 이전 배포 기록
+
 갱신: **2026-10-28 19:42 KST**. 기본 모델 **TCN seed42**. **15fps 관측→보간된30fps 모델 시간축→문장 CTC+confidence/질문 판별** 경로를 사용한다. 선택 근거·성능·한계는 [최종 벤치마크](bench_mark_final.md), 원본 수치는 [evidence](ai/config/cv15-final-evidence.json)를 따른다.
 
 ## 완료한 작업

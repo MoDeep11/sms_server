@@ -100,6 +100,7 @@ enum CalibrationStatus {
   INSUFFICIENT_CALIBRATION_DATA = 4;
   PARTIAL_NOT_CALIBRATED = 5;
   TRANSFERRED_OPENPOSE15_UNVALIDATED = 6; // existing OpenPose estimate, MediaPipe not evaluated
+  CALIBRATED_NATIVE15 = 7; // extractor-specific native15 profile fitted on REAL06
 }
 enum QuestionStatus {
   QUESTION_STATUS_UNSPECIFIED = 0;

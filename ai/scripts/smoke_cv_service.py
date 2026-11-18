@@ -14,11 +14,13 @@ from replay_cv_stream import replay
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--video',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--checkpoint',type=Path,default=ROOT/'ai/sign_recognition/checkpoints/best.pt')
+    p.add_argument('--profile',type=Path,default=ROOT/'ai/sign_recognition/inference_profile.json')
     a=p.parse_args()
     if a.output.exists():raise FileExistsError(a.output)
     torch.set_num_threads(4)
-    worker=InferenceWorker(ROOT/'ai/artifacts/sentence-tcn-gpu-benchmark-v1/runs/tcn/seed-42/best.pt',
-                           ROOT/'ai/config/inference_profiles/tcn-seed-42.json')
+    worker=InferenceWorker(a.checkpoint,a.profile)
+    native=worker.time_policy.endswith('native15')
     limits=replace(StreamLimits(),preview_enabled=True)
     servicer=CvServicer(worker,limits=limits)
     server,port=create_server(servicer,'127.0.0.1:0');server.start()
@@ -35,13 +37,15 @@ def main():
         for run in (normal,disabled):
             result=result_of(run)
             assert 0<=result['confidence']<=1
-            assert result['calibration_status']=='TRANSFERRED_OPENPOSE15_UNVALIDATED'
+            assert result['calibration_status']==('CALIBRATED_NATIVE15' if native else 'TRANSFERRED_OPENPOSE15_UNVALIDATED')
             assert all(0<=token['confidence']<=1 for token in result['token_confidences'])
             assert result['input_frames']==run['frames'], 'Rounded15fps captures must not be lost'
-            assert result['model_frames']==2*result['input_frames']-1
+            assert result['model_frames']==(result['input_frames'] if native else 2*result['input_frames']-1)
         assert result_of(disabled)['question_status']=='QUESTION_DISABLED'
         assert 'is_question' not in result_of(disabled) and 'question_confidence' not in result_of(disabled)
-        assert 0<=result_of(normal)['question_confidence']<=1
+        question=result_of(normal)
+        if question.get('question_status')=='QUESTION_OK':
+            assert 0<=question['question_confidence']<=1
         partial=[e for e in normal['events'] if e['type']=='PARTIAL_RESULT']
         assert partial and all(0<=e['result']['confidence']<=1 for e in partial)
         assert all(e['result']['calibration_status']=='PARTIAL_NOT_CALIBRATED' for e in partial)

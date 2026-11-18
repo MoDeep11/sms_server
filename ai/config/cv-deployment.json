@@ -1,9 +1,13 @@
 {
   "default_model": "tcn",
-  "default_seed": 42,
-  "input_adaptation": "restore30",
-  "selection_origin": "user_request_after_benchmark_review",
-  "priority": "recognition_accuracy",
-  "benchmark_selection_preserved": "bilstm",
-  "note": "사용자 요청에 따라 배포 기본값을 TCN seed42로 변경한다. 배포 seed42의 Test 완전 일치율과 수락 문장 정확도는 TCN이 높지만, 3seed 평균 multi F1/WER/완전 일치는 BiLSTM이 우세하다. Test 확인 후의 운영 선택이며 원래 개발 선택이나 미관측 평가로 바꾸어 기록하지 않는다. 가중치·보정기·threshold는 변경하지 않는다."
+  "default_seed": 123,
+  "input_adaptation": "native15",
+  "checkpoint": "ai/sign_recognition/checkpoints/best.pt",
+  "profile": "ai/sign_recognition/inference_profile.json",
+  "checkpoint_sha256": "cd4e27b2c00b3fbd0a1483cdeaf895d4f5cbd1b99d56b6aa920e2da19def26e3",
+  "vocabulary": "ai/sign_recognition/vocabulary.json",
+  "selection_origin": "three_seed_mean_REAL08_multi_wer_then_all_wer_and_best_seed_within_recipe",
+  "test_scope": "REAL17_3015_clips_603_five_angle_utterances_reused_test",
+  "benchmark_csv": "ai/sign_recognition/results/benchmark.csv",
+  "checkpoint_release_url": "https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b"
 }
