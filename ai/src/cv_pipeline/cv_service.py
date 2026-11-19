@@ -115,7 +115,7 @@ class CvServicer(rpc.CvServiceServicer):
         self.results.shutdown(wait=True,cancel_futures=False)
 
 
-def create_server(servicer,bind='127.0.0.1:50051',*,max_streams=8):
+def create_server(servicer,bind='127.0.0.1:50052',*,max_streams=8):
     server=grpc.server(ThreadPoolExecutor(max_workers=max_streams+2),options=[
         ('grpc.max_receive_message_length',servicer.limits.max_message_bytes),
         ('grpc.max_send_message_length',servicer.limits.max_message_bytes)])
@@ -127,7 +127,7 @@ def create_server(servicer,bind='127.0.0.1:50051',*,max_streams=8):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--bind',default='127.0.0.1:50051')
+    p.add_argument('--bind',default='127.0.0.1:50052')
     p.add_argument('--checkpoint',type=Path,default=NATIVE_PACKAGE/'checkpoints/best.pt')
     p.add_argument('--profile',type=Path,default=NATIVE_PACKAGE/'inference_profile.json')
     p.add_argument('--limits',type=Path,default=ROOT/'ai/config/cv-service-limits.json')

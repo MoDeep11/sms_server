@@ -10,7 +10,7 @@
 
 ```bash
 python -m pip install -r ai/requirements-cv-dev.txt
-python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
 ```
 
 공통 CV proto에 CALIBRATED_NATIVE15=7을 추가했다. backend는 최신 contracts/proto/cv/v1/cv_service.proto로 클라이언트를 다시 생성하고 이 보정 상태를 정상 결과로 처리한다. 기존 enum 숫자와 요청·응답 필드는 보존했다. Native 입력의 model_frames와 input_frames는 같고 model_timebase_fps=15다. glosses는 순서 있는 문자열 배열이며 confidence와 is_question은 optional 계약을 따른다.
@@ -39,7 +39,7 @@ python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 
 ```bash
 python -m pip install -r ai/requirements-cv.txt
-python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
 ```
 
 기존 개발 가상환경에서는 `PYTHONPATH=ai/src:ai .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.

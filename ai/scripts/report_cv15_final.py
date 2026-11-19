@@ -221,7 +221,7 @@ MediaPipe 경로는15fps 목표, PTS 우선/불가 시 FPS 추정, 실제 도착
 
 ```bash
 python -m pip install -r ai/requirements-cv.txt
-python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
 ```
 
 기존 개발 가상환경에서는 `PYTHONPATH=ai/src:ai .venv/bin/python -m cv_pipeline.cv_service`로 실행할 수 있다. 영상 리플레이는 `ai/scripts/replay_cv_stream.py`, 자동 실행 검사는 `ai/scripts/smoke_cv_service.py`를 사용한다.

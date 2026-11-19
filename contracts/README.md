@@ -16,7 +16,7 @@
 
 `proto/cv/v1/cv_service.proto`는 backend↔CV 내부 gRPC 계약 `sms.cv.v1`이다. 공통 STOMP/Protobuf 외부 API의 대체 구현이 아니다. **backend 코드는 이번 작업에서 수정하지 않았다.** 프론트·backend 공통 봉투, 인증, DB 저장/ACK, LLM/TTS는 각 담당자가 연결한다.
 
-현재 TCN seed42를 한 번 로드해 공유하고, JPEG 추출과 문장별 상태는 독립 관리한다. 보정·가중치 파일을 변경하지 않았다. Python bindings는 `ai/src/cv_pipeline/proto/cv/v1/`에 포함돼 있다. Java 클래스는 package `com.sms.cv.v1`로 생성하면 된다. 다른 언어의 생성/실서비스 연동은 해당 담당자의 검증이 필요하다.
+기본 모델(TCN seed 123)을 한 번 로드해 공유하고, JPEG 추출과 문장별 상태는 독립 관리한다. 보정·가중치 파일을 변경하지 않았다. Python bindings는 `ai/src/cv_pipeline/proto/cv/v1/`에 포함돼 있다. Java 클래스는 package `com.sms.cv.v1`로 생성하면 된다. 다른 언어의 생성/실서비스 연동은 해당 담당자의 검증이 필요하다.
 
 ### 설치·실행
 
@@ -26,7 +26,7 @@
 python3 -m venv .venv-service
 source .venv-service/bin/activate
 python -m pip install -r ai/requirements-cv.txt
-python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
 ```
 
 현재 개발 환경에서는 다음처럼 실행할 수 있다.
@@ -35,8 +35,8 @@ python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
 PYTHONPATH=ai/src:ai .venv/bin/python -m cv_pipeline.cv_service
 ```
 
-- 기본 모델: `ai/artifacts/sentence-tcn-gpu-benchmark-v1/runs/tcn/seed-42/best.pt`.
-- profile: `ai/config/inference_profiles/tcn-seed-42.json`; checkpoint SHA256와 seed/정책을 검사한다.
+- 기본 모델(TCN seed 123) 체크포인트: `ai/sign_recognition/checkpoints/best.pt`.
+- profile: `ai/sign_recognition/inference_profile.json`; checkpoint SHA256와 seed/정책을 검사한다.
 - `--checkpoint`, `--profile`, `--limits`, `--device`, `--threads`, `--max-streams` 지원.
 - CPU 경로를 실제 시험했다. TITAN Xp의 CUDA 실행은 기존 `ai/config/stgcn-gpu-runtime-requirements.txt`의 Torch 2.9.1+cu126 자산을 기준으로 별도 서비스 의존성을 설치·검증한다. 이번 서비스 GPU 부하/성능 실측을 완료한 것으로 해석하지 않는다.
 - 서비스 extra는 MediaPipe 0.10.21에 맞춰 protobuf 4.25.9·NumPy<2·OpenCV 4.10~4.11을 사용한다. 기존 모델 평가용 CUDA 환경을 임의로 업그레이드하지 않는다.
