@@ -319,6 +319,42 @@ async def test_rpc_cancellation_closes_active_session() -> None:
 
 
 @pytest.mark.asyncio
+async def test_client_cancel_while_waiting_for_input_closes_session() -> None:
+    """사용자가 입력을 멈춘 채 백엔드가 RPC를 취소해도 열린 세션(CV 스트림 슬롯 등)이 닫혀야 한다.
+
+    핸들러가 다음 메시지를 기다리는 동안 취소되면 CancelledError가 전파되는 중에 정리가 실행된다.
+    정리를 `asyncio.to_thread`+gather로 시작하면 이 경우 close가 실행되지 않고 세션이 남았다.
+    """
+    tracked = threading.Event()
+
+    class _ClosableSession:
+        def close(self) -> None:
+            tracked.set()
+
+    _, sign, speech, sentence, synthesizer = default_mock_modules()
+    server = create_server(
+        modules=PipelineModules(_LandmarkEngine(_ClosableSession()), sign, speech, sentence, synthesizer)
+    )
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
+    try:
+        waiting = asyncio.Event()
+
+        async def requests():
+            yield start(pb.TRANSLATION_MODE_SIGN_TO_SPEECH)
+            await waiting.wait()  # 다음 청크를 보내지 않고 멈춘 사용자
+
+        call = sms_ai_pb2_grpc.AIServiceStub(channel).TranslateStream(requests())
+        await asyncio.sleep(0.5)  # 세션이 열리고 핸들러가 다음 메시지를 기다리는 상태가 될 때까지
+        call.cancel()
+        assert await asyncio.to_thread(tracked.wait, 2), "취소된 RPC의 세션이 닫히지 않았다"
+    finally:
+        await channel.close()
+        await server.stop(grace=None)
+
+
+@pytest.mark.asyncio
 async def test_first_session_is_closed_when_second_open_fails() -> None:
     tracked = _TrackedSession()
     _, _, speech, sentence, synthesizer = default_mock_modules()

@@ -34,6 +34,26 @@ LOGGER = logging.getLogger(__name__)
 FALLBACK_MESSAGE = "입력 품질이 충분하지 않습니다. 다시 시도해 주세요."
 
 
+def _close_quietly(session: object) -> None:
+    try:
+        session.close()  # type: ignore[attr-defined]
+    except Exception:
+        LOGGER.exception("session close failed")
+
+
+async def _close_sessions(sessions: list[object]) -> None:
+    """열린 세션을 모두 닫는다. RPC가 취소된 뒤에도 닫기가 반드시 실행되도록 먼저 제출한다.
+
+    클라이언트가 RPC를 취소하면 이 코루틴은 CancelledError가 전파되는 중에 실행되고, 이어서 한 번 더 취소될 수 있다.
+    `asyncio.to_thread`를 gather로 감싸는 방식은 작업이 시작되기 전에 취소되면 close가 아예 실행되지 않아
+    CV 스트림 같은 외부 자원이 닫히지 않은 채 남았다. 스레드에는 즉시 제출하고, 그 완료만 기다린다.
+    """
+    loop = asyncio.get_running_loop()
+    closers = [loop.run_in_executor(None, _close_quietly, session) for session in reversed(sessions)]
+    if closers:
+        await asyncio.shield(asyncio.gather(*closers))
+
+
 class RequestValidationError(Exception):
     def __init__(self, message: str, code: str = "INVALID_MESSAGE", retryable: bool | None = None) -> None:
         super().__init__(message)
@@ -147,10 +167,7 @@ class TranslationOrchestrator:
             )
             return _error(session_id, request_id, "INTERNAL_ERROR", "unexpected pipeline failure", False)
         finally:
-            await asyncio.gather(
-                *(asyncio.to_thread(session.close) for session in reversed(sessions)),
-                return_exceptions=True,
-            )
+            await _close_sessions(sessions)
 
     async def _finalize(
         self,
