@@ -9,6 +9,11 @@ import org.springframework.data.repository.query.Param
 interface SpeechAudioChunkRepository : JpaRepository<SpeechAudioChunkEntity, Long> {
     fun existsBySpeechTranslationAndSequence(speechTranslation: SpeechTranslationEntity, sequence: Int): Boolean
 
+    fun findBySpeechTranslationAndSequenceGreaterThanEqualOrderBySequence(
+        speechTranslation: SpeechTranslationEntity,
+        sequence: Int,
+    ): List<SpeechAudioChunkEntity>
+
     @Query("select c.sequence from SpeechAudioChunkEntity c where c.speechTranslation = :translation")
     fun findSequences(@Param("translation") translation: SpeechTranslationEntity): List<Int>
 

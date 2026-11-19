@@ -74,7 +74,7 @@ client.activate();
 
 아래는 mock을 끈 실제 처리 기준이다.
 
-음성 청크(`AUDIO_CHUNK`)와 수어 프레임 묶음(`VIDEO_CHUNK`)은 PostgreSQL에 커밋한 뒤 `ACK`를 보낸다. 수어 프레임 묶음은 S3 연결 전까지 `sign_frame_batch.frame_data`(bytea)에 한 행으로 저장한다. `PARTIAL`, `FINAL`, `FALLBACK`은 아직 구현 전이다. 잘못된 JSON·필드·미디어는 JSON `ERROR` 응답을 보낸다. STOMP RECEIPT는 저장 성공을 의미하지 않는다.
+음성 청크(`AUDIO_CHUNK`)와 수어 프레임 묶음(`VIDEO_CHUNK`)은 PostgreSQL에 커밋한 뒤 `ACK`를 보낸다. 수어 프레임 묶음은 S3 연결 전까지 `sign_frame_batch.frame_data`(bytea)에 한 행으로 저장한다. `COMMIT` 뒤 AI 결과는 `FINAL`·`FALLBACK`·`ERROR`로 같은 연결에 보낸다. `PARTIAL`은 아직 구현 전이다. 잘못된 JSON·필드·미디어는 JSON `ERROR` 응답을 보낸다. STOMP RECEIPT는 저장 성공을 의미하지 않는다.
 
 | 응답 | 의미 | 클라이언트 동작 |
 | --- | --- | --- |
@@ -82,8 +82,26 @@ client.activate();
 | `ERROR` `STORAGE_UNAVAILABLE` | 저장 실패. 저장되지 않음 | 같은 청크를 다시 보낸다 |
 | `COMMIT` 후 `ACK` (`status=PROCESSING`) | 1..`lastSequence` 모두 저장되어 최종 처리 시작 | 결과를 기다린다 |
 | `COMMIT` 후 `ERROR` `SEQUENCE_GAP` | 빠진 번호가 있음. `details.missingSequences`(최대 20개) 제공 | 빠진 청크를 보낸 뒤 COMMIT |
+| `FINAL` / `FALLBACK` | 처리 결과 | 같은 `requestId`로 다시 COMMIT하면 `ACK`(`PROCESSING`)만 오고 결과는 다시 보내지 않는다 |
+| 결과 `ERROR` (`retryable=true`) | AI 처리 실패 (`MODEL_UNAVAILABLE`, `PROCESSING_TIMEOUT` 등) | 같은 `requestId`로 COMMIT을 다시 보내면 저장된 청크로 처음부터 다시 처리한다. 청크는 다시 보내지 않아도 된다 |
+| 결과 `ERROR` (`retryable=false`) | 다시 처리해도 같은 결과 | 같은 `requestId`로 COMMIT하면 같은 `ERROR`를 다시 받는다. 새 입력은 새 `requestId`로 보낸다 |
 
-연결이 끊기면 같은 `requestId`로 재연결해 ACK를 받지 못한 청크만 다시 보내면 된다. 저장 보존 기간은 `TRANSLATION_STORAGE_RETENTION_HOURS`(기본 24시간)이다.
+연결이 끊기면 같은 `requestId`로 재연결해 ACK를 받지 못한 청크만 다시 보내면 된다. 끊긴 연결의 AI 처리는 취소되고, 재연결 뒤 BE가 AI 스트림을 새로 열어 DB에 저장된 청크 1..n부터 다시 보낸다. 모든 청크가 이미 ACK됐다면 COMMIT만 보내면 된다. 저장 보존 기간은 `TRANSLATION_STORAGE_RETENTION_HOURS`(기본 24시간)이다.
+
+재전송에 필요한 값(음성의 메시지 시각·캡처 시각·locale·domainContext, 수어의 메시지 시각·fps·비수지 신호 사용 여부·domainContext)은 청크와 함께 저장한다. 이 열이 생기기 전에 저장된 행은 받은 시각, `ko-KR`, 15fps, 비수지 신호 사용으로 채워 보낸다. dev(`ddl-auto: update`)는 열이 자동으로 추가되지만 prod(`ddl-auto: validate`)는 배포 전에 아래를 실행해야 한다.
+
+```sql
+ALTER TABLE speech_audio_chunk
+    ADD COLUMN sent_at timestamp(6) with time zone,
+    ADD COLUMN captured_at timestamp(6) with time zone,
+    ADD COLUMN locale varchar(35),
+    ADD COLUMN domain_context text;
+ALTER TABLE sign_frame_batch
+    ADD COLUMN fps integer,
+    ADD COLUMN sent_at timestamp(6) with time zone,
+    ADD COLUMN non_manual_features_enabled boolean,
+    ADD COLUMN domain_context text;
+```
 
 - `TranslationWebSocketConfig`: STOMP endpoint, 연결 검사, 내장 simple broker, 경로 제한
 - `TranslationStompController`: `@MessageMapping`, 연결별 `@SendToUser(broadcast = false)`, 예외 응답

@@ -87,14 +87,14 @@ class TranslationServiceTests {
         val connected = TranslationService(decoder, speechAudio, signFrames, ai = ai)
         every { speechAudio.save(any(), any()) } returnsMany listOf(ChunkSaveResult(false, 1), ChunkSaveResult(true, 1))
         every { speechAudio.commit(requestId, 1) } returns emptyList()
-        every { ai.committed(SESSION_ID, any(), any()) } returns null
+        every { ai.committed(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, any(), any()) } returns null
 
         connected.receive(audioJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
         connected.receive(audioJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
         val commit = connected.receive(commitJson(1), TranslationMode.SPEECH_TO_TEXT, SESSION_ID)
 
         verify(exactly = 1) { ai.chunkStored(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, any()) }
-        verify { ai.committed(SESSION_ID, match { it.input.lastSequence == 1 }, match { it.type == "ACK" }) }
+        verify { ai.committed(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, match { it.input.lastSequence == 1 }, match { it.type == "ACK" }) }
         assertEquals(emptyList(), commit)
     }
 
@@ -110,7 +110,7 @@ class TranslationServiceTests {
 
         assertEquals("SEQUENCE_GAP", gap.error?.code)
         verify(exactly = 0) { ai.chunkStored(any(), any(), any()) }
-        verify(exactly = 0) { ai.committed(any(), any(), any()) }
+        verify(exactly = 0) { ai.committed(any(), any(), any(), any()) }
     }
 
     @Test
