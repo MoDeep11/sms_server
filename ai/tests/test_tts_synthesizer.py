@@ -60,6 +60,46 @@ def test_wav_response_and_request() -> None:
     assert api.calls[0]["input"] == "안녕하세요"
 
 
+def streaming_wav_bytes(samples: int = 2_400, *, trailing: bytes = b"") -> bytes:
+    """OpenAI TTS 스트리밍 응답처럼 RIFF/data 크기 필드가 0xFFFFFFFF인 WAV."""
+    data = b"\x01\x00" * samples + trailing
+    header = (
+        b"RIFF" + b"\xff\xff\xff\xff" + b"WAVE"
+        + b"fmt " + (16).to_bytes(4, "little")
+        + (1).to_bytes(2, "little") + (1).to_bytes(2, "little")
+        + (24_000).to_bytes(4, "little") + (48_000).to_bytes(4, "little")
+        + (2).to_bytes(2, "little") + (16).to_bytes(2, "little")
+        + b"data" + b"\xff\xff\xff\xff"
+    )
+    return header + data
+
+
+def test_streaming_wav_header_is_repaired() -> None:
+    synthesizer = OpenAISpeechSynthesizer(client=fake_client(FakeSpeech(streaming_wav_bytes())))
+    result = synthesizer.synthesize(CTX, "안녕하세요")
+    # 헤더 크기를 그대로 믿으면 약 24시간(89,478,485ms)으로 계산된다.
+    assert (result.sample_rate_hz, result.duration_ms) == (24_000, 100)
+    with wave.open(BytesIO(result.audio), "rb") as wav:
+        assert wav.getnframes() == 2_400
+    assert int.from_bytes(result.audio[4:8], "little") == len(result.audio) - 8
+
+
+def test_streaming_wav_drops_partial_trailing_sample() -> None:
+    synthesizer = OpenAISpeechSynthesizer(
+        client=fake_client(FakeSpeech(streaming_wav_bytes(trailing=b"\x07")))
+    )
+    result = synthesizer.synthesize(CTX, "안녕하세요")
+    with wave.open(BytesIO(result.audio), "rb") as wav:
+        assert wav.getnframes() == 2_400
+    assert len(result.audio) == 44 + 2_400 * 2
+
+
+def test_valid_wav_is_not_modified() -> None:
+    original = wav_bytes()
+    result = OpenAISpeechSynthesizer(client=fake_client(FakeSpeech(original))).synthesize(CTX, "안녕하세요")
+    assert result.audio == original
+
+
 def test_empty_text_is_rejected() -> None:
     synthesizer = OpenAISpeechSynthesizer(client=fake_client(FakeSpeech(wav_bytes())))
     with pytest.raises(ValueError):

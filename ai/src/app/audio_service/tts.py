@@ -18,6 +18,45 @@ from ..interfaces import (
 LOGGER = logging.getLogger(__name__)
 
 
+def repair_streaming_wav_header(audio: bytes) -> bytes:
+    """스트리밍으로 받은 WAV의 크기 필드를 실제 데이터 길이로 고쳐 쓴다.
+
+    OpenAI TTS는 `response_format="wav"`를 스트리밍할 때 전체 길이를 모르는 채 헤더를 먼저 보내서
+    RIFF와 data 청크 크기가 0xFFFFFFFF로 채워진다. 그대로 두면 `wave`가 길이를 약 24시간으로
+    계산하고, 헤더 크기를 믿는 플레이어도 오동작한다. data 크기가 실제 남은 바이트보다 크면
+    남은 바이트(블록 정렬)로 줄이고 RIFF 크기를 다시 계산한다. 이미 정상인 WAV는 그대로 돌려준다.
+    """
+    if len(audio) < 12 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return audio
+
+    block_align = 0
+    position = 12
+    while position + 8 <= len(audio):
+        chunk_id = audio[position : position + 4]
+        declared = int.from_bytes(audio[position + 4 : position + 8], "little")
+        body = position + 8
+
+        if chunk_id == b"data":
+            available = len(audio) - body
+            if declared <= available:
+                return audio
+
+            size = available
+            if block_align > 0:
+                size -= size % block_align
+            fixed = bytearray(audio[: body + size])
+            fixed[position + 4 : position + 8] = size.to_bytes(4, "little")
+            fixed[4:8] = (len(fixed) - 8).to_bytes(4, "little")
+            return bytes(fixed)
+
+        if chunk_id == b"fmt " and declared >= 14 and body + 14 <= len(audio):
+            block_align = int.from_bytes(audio[body + 12 : body + 14], "little")
+
+        position = body + declared + (declared & 1)
+
+    return audio
+
+
 class OpenAISpeechSynthesizer(SpeechSynthesizer):
     """프로세스에서 공유하는 TTS 엔진."""
 
@@ -76,6 +115,8 @@ class OpenAISpeechSynthesizer(SpeechSynthesizer):
             raise ModelUnavailableError(
                 "TTS API 호출에 실패했습니다."
             ) from exc
+
+        audio = repair_streaming_wav_header(audio)
 
         try:
             with wave.open(io.BytesIO(audio), "rb") as wav_file:
