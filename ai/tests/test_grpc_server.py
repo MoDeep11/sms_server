@@ -27,6 +27,7 @@ from app.interfaces import (
     InvalidStateError,
     ModelUnavailableError,
     ProcessingTimeoutError,
+    SignFallbackReason,
     SignHypothesis,
     TRANSLATION_ERROR_RETRYABLE,
     Transcript,
@@ -241,6 +242,40 @@ class _SignEngine:
 
     def open(self, ctx):
         return self.session
+
+
+class _VideoSignSession:
+    def __init__(self, hypothesis: SignHypothesis) -> None:
+        self.hypothesis = hypothesis
+        self.chunks = []
+        self.closed = False
+
+    def feed(self, chunk) -> None:
+        self.chunks.append(chunk)
+
+    def finalize(self) -> SignHypothesis:
+        return self.hypothesis
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _VideoSignEngine:
+    def __init__(self, session: _VideoSignSession) -> None:
+        self.session = session
+
+    def open(self, ctx):
+        return self.session
+
+
+class _SynthesizerSpy:
+    def __init__(self, delegate) -> None:
+        self.delegate = delegate
+        self.calls = 0
+
+    def synthesize(self, ctx, text):
+        self.calls += 1
+        return self.delegate.synthesize(ctx, text)
 
 
 class _SentenceSpy:
@@ -608,6 +643,81 @@ async def test_empty_gloss_falls_back_without_sentence_generator() -> None:
     )
     assert response.fallback_result.reason == pb.FALLBACK_REASON_POOR_INPUT_QUALITY
     assert sentence.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_video_sign_path_runs_sentence_and_tts_for_normal_result() -> None:
+    landmarks, sign, speech, _, synthesizer = default_mock_modules()
+    video_session = _VideoSignSession(
+        SignHypothesis(1, (GlossToken("안녕", 1, 1),), confidence=.9, calibrated=True)
+    )
+    sentence = _SentenceSpy()
+    synth_spy = _SynthesizerSpy(synthesizer)
+    modules = PipelineModules(
+        landmarks,
+        sign,
+        speech,
+        sentence,
+        synth_spy,
+        video_sign=_VideoSignEngine(video_session),
+    )
+
+    response = await TranslationOrchestrator(modules).translate(
+        _requests(start(pb.TRANSLATION_MODE_SIGN_TO_SPEECH), video(), commit())
+    )
+
+    assert response.WhichOneof("payload") == "final_result"
+    assert response.final_result.text == "result"
+    assert response.final_result.confidence == pytest.approx(.9)
+    assert len(video_session.chunks) == 1
+    assert sentence.calls == synth_spy.calls == 1
+    assert video_session.closed is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fallback_reason", "proto_reason", "confidence"),
+    [
+        (SignFallbackReason.LOW_CONFIDENCE, pb.FALLBACK_REASON_LOW_CONFIDENCE, .2),
+        (SignFallbackReason.POOR_INPUT_QUALITY, pb.FALLBACK_REASON_POOR_INPUT_QUALITY, None),
+    ],
+)
+async def test_video_sign_fallback_preserves_mapping_and_skips_downstream(
+    fallback_reason, proto_reason: int, confidence: float | None
+) -> None:
+    landmarks, sign, speech, _, synthesizer = default_mock_modules()
+    video_session = _VideoSignSession(
+        SignHypothesis(
+            1,
+            (),
+            confidence=confidence,
+            fallback_reason=fallback_reason,
+            fallback_retryable=False,
+        )
+    )
+    sentence = _SentenceSpy()
+    synth_spy = _SynthesizerSpy(synthesizer)
+    modules = PipelineModules(
+        landmarks,
+        sign,
+        speech,
+        sentence,
+        synth_spy,
+        video_sign=_VideoSignEngine(video_session),
+    )
+
+    response = await TranslationOrchestrator(modules).translate(
+        _requests(start(pb.TRANSLATION_MODE_SIGN_TO_SPEECH), video(), commit())
+    )
+
+    assert response.WhichOneof("payload") == "fallback_result"
+    assert response.fallback_result.reason == proto_reason
+    assert response.fallback_result.retryable is False
+    assert response.fallback_result.HasField("observed_confidence") is (confidence is not None)
+    if confidence is not None:
+        assert response.fallback_result.observed_confidence == pytest.approx(confidence)
+    assert sentence.calls == synth_spy.calls == 0
+    assert video_session.closed is True
 
 
 class _MemoryContext:

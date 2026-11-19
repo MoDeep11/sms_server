@@ -18,7 +18,9 @@ python -m sign_recognition.inference --landmarks /path/to/landmarks.npz --device
 python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
 ```
 
-체크포인트는 별도 Release 자산에서 받아 이 디렉터리의 `checkpoints/best.pt`에 둔다. Release 주소와 SHA256은 [선정 기록](results/selection.json)에 있다. `inference_profile.json`은 해당 체크포인트 및 MediaPipe 입력 전용이다. 서버 시작 시 해시와 state dict를 확인한다.
+체크포인트는 별도 Release 자산에서 받아 이 디렉터리의 `checkpoints/best.pt`에 둔다. Release 주소와 SHA256은 [선정 기록](results/selection.json)에 있다. `inference_profile.json`은 해당 체크포인트 및 MediaPipe 입력 전용이다. 서버 시작 시 해시와 state dict를 확인한다. Compose 배포에서는 두 파일을 CV 이미지에 포함하므로 모델 변경 후 이미지를 다시 빌드한다.
+
+Compose의 CV 이미지는 실제 GPU 배포용으로 PyTorch 2.9.1+cu126과 `--device cuda`를 사용하며 `gpus: all`로 실행한다. CPU에서 수동 검증하려면 Compose 밖에서 명령을 덮어써 `--device cpu`로 실행한다.
 
 실제 MP4에서 JPEG를 전송하는 검사는 저장소 루트에서 실행한다.
 

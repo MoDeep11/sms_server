@@ -9,10 +9,14 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /workspace/ai
 
 # dependency cache
-COPY ai/requirements-cv.txt ai/requirements-cv-dev.txt ./
+COPY ai/requirements-cv.txt ./
 
 RUN python -m venv .venv && \
-    .venv/bin/pip install --no-cache-dir -r requirements-cv-dev.txt
+    .venv/bin/pip install --no-cache-dir \
+      --index-url https://download.pytorch.org/whl/cu126 torch==2.9.1+cu126 && \
+    grep -v '^torch==' requirements-cv.txt > requirements-cv-container.txt && \
+    .venv/bin/pip install --no-cache-dir \
+      -r requirements-cv-container.txt grpcio-tools==1.62.3
 
 # application source
 COPY ai/src ./src
@@ -40,9 +44,16 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
+RUN apt-get update && \
+    apt-get install --no-install-recommends -y libgl1 libglib2.0-0 && \
+    rm -rf /var/lib/apt/lists/*
+
 COPY --from=builder /workspace/ai/.venv /app/.venv
 COPY --from=builder /workspace/ai/src /app/src
 COPY --from=builder /workspace/ai/sign_recognition /app/sign_recognition
+# Deliberately explicit although the directory copy above normally includes it:
+# fail the image build clearly when the gitignored release asset was not downloaded.
+COPY ai/sign_recognition/checkpoints/best.pt /app/sign_recognition/checkpoints/best.pt
 
 # cv_service.py's default --limits path is ROOT/'ai/config/cv-service-limits.json',
 # where ROOT = Path(__file__).resolve().parents[3]. That resolves to the repo root
@@ -57,10 +68,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 # not ai/src/sign_recognition).
 ENV PYTHONPATH="/app/src:/app"
 
-# Model weights are a separate Release asset (see ai/sign_recognition/README.md),
-# not part of this image. Mount/copy checkpoints/best.pt and inference_profile.json
-# at deploy time, or bake them into a derived image.
+# The checkpoint and its matching inference_profile.json are baked into the image.
+# Download best.pt before building; model changes require rebuilding this image.
 
 EXPOSE 50052
 
-CMD ["python", "-m", "cv_pipeline.cv_service", "--bind", "0.0.0.0:50052", "--limits", "/app/config/cv-service-limits.json"]
+CMD ["python", "-m", "cv_pipeline.cv_service", "--bind", "0.0.0.0:50052", "--limits", "/app/config/cv-service-limits.json", "--checkpoint", "/app/sign_recognition/checkpoints/best.pt", "--profile", "/app/sign_recognition/inference_profile.json", "--device", "cuda"]
