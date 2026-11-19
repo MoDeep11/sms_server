@@ -12,6 +12,7 @@ import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
+import java.time.Instant
 import java.time.LocalDateTime
 
 @Entity
@@ -51,6 +52,19 @@ open class SpeechAudioChunkEntity(
 
     @Column
     open val channels: Int? = null,
+
+    // 아래 값은 재전송 때 AI로 보낼 청크를 DB에서 다시 만들려고 저장한다. 추가 전에 저장된 행은 비어 있다.
+    @Column(name = "sent_at")
+    open val sentAt: Instant? = null,
+
+    @Column(name = "captured_at")
+    open val capturedAt: Instant? = null,
+
+    @Column(length = 35)
+    open val locale: String? = null,
+
+    @Column(name = "domain_context", columnDefinition = "text")
+    open val domainContext: String? = null,
 
     @Column(name = "received_at", nullable = false)
     open val receivedAt: LocalDateTime = LocalDateTime.now(),

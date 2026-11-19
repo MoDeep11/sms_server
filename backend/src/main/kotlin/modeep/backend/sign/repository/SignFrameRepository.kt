@@ -9,6 +9,11 @@ import org.springframework.data.repository.query.Param
 interface SignFrameRepository : JpaRepository<SignFrameEntity, Long> {
     fun existsBySignTranslationAndSequence(signTranslation: SignTranslationEntity, sequence: Int): Boolean
 
+    fun findBySignTranslationAndSequenceGreaterThanEqualOrderBySequence(
+        signTranslation: SignTranslationEntity,
+        sequence: Int,
+    ): List<SignFrameEntity>
+
     @Query("select f.sequence from SignFrameEntity f where f.signTranslation = :translation")
     fun findSequences(@Param("translation") translation: SignTranslationEntity): List<Int>
 

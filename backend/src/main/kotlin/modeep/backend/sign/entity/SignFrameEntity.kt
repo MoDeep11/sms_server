@@ -12,6 +12,7 @@ import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
+import java.time.Instant
 import java.time.LocalDateTime
 
 /**
@@ -61,11 +62,21 @@ open class SignFrameEntity(
     @Column(nullable = false)
     open val height: Int,
 
-//    @Column(nullable = false)
-//    open val fps: Int,
-
     @Column(name = "frame_data", nullable = false, columnDefinition = "bytea")
     open val frameData: ByteArray,
+
+    // 아래 값은 재전송 때 AI로 보낼 묶음을 DB에서 다시 만들려고 저장한다. 추가 전에 저장된 행은 비어 있다.
+    @Column
+    open val fps: Int? = null,
+
+    @Column(name = "sent_at")
+    open val sentAt: Instant? = null,
+
+    @Column(name = "non_manual_features_enabled")
+    open val nonManualFeaturesEnabled: Boolean? = null,
+
+    @Column(name = "domain_context", columnDefinition = "text")
+    open val domainContext: String? = null,
 
     @Column(name = "received_at", nullable = false)
     open val receivedAt: LocalDateTime = LocalDateTime.now(),
