@@ -25,7 +25,8 @@ RUN .venv/bin/python -m grpc_tools.protoc \
     --python_out=src/app/generated \
     --pyi_out=src/app/generated \
     --grpc_python_out=src/app/generated \
-    /workspace/contracts/proto/sms/ai/v1/sms_ai.proto
+    /workspace/contracts/proto/sms/ai/v1/sms_ai.proto \
+    /workspace/contracts/proto/cv/v1/cv_service.proto
 
 
 FROM python:3.14-slim

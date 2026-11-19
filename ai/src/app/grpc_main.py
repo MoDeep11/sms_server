@@ -47,10 +47,13 @@ def create_server(
 def _default_modules() -> PipelineModules:
     audio_backend = os.getenv("AI_AUDIO_BACKEND", "mock").strip().lower()
     llm_backend = os.getenv("AI_LLM_BACKEND", "mock").strip().lower()
+    sign_backend = os.getenv("AI_SIGN_BACKEND", "mock").strip().lower()
     if audio_backend not in {"mock", "real"}:
         raise ValueError("AI_AUDIO_BACKEND must be 'mock' or 'real'")
     if llm_backend not in {"mock", "real"}:
         raise ValueError("AI_LLM_BACKEND must be 'mock' or 'real'")
+    if sign_backend not in {"mock", "real"}:
+        raise ValueError("AI_SIGN_BACKEND must be 'mock' or 'real'")
 
     landmarks, sign, speech, sentence, synthesizer = default_mock_modules()
     from app.context_service.null import NullContextStore
@@ -85,7 +88,14 @@ def _default_modules() -> PipelineModules:
 
         context = RedisContextStore(RedisSettings.from_env())
 
-    return PipelineModules(landmarks, sign, speech, sentence, synthesizer, context)
+    video_sign = None
+    if sign_backend == "real":
+        from app.sign_service.client import CvSignRecognizer
+        from app.sign_service.settings import CvSettings
+
+        video_sign = CvSignRecognizer(CvSettings.from_env())
+
+    return PipelineModules(landmarks, sign, speech, sentence, synthesizer, context, video_sign)
 
 
 async def serve() -> None:

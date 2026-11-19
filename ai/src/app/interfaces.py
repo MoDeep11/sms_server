@@ -102,6 +102,13 @@ class SpeechEncoding(Enum):
     WAV = "wav"
 
 
+class SignFallbackReason(Enum):
+    """수어 인식기가 정상 결과 대신 요청한 downstream 중단 사유."""
+
+    LOW_CONFIDENCE = "low_confidence"
+    POOR_INPUT_QUALITY = "poor_input_quality"
+
+
 @dataclass(frozen=True, slots=True)
 class RequestContext:
     """입력 요청 하나에서 모든 모듈이 공유하는 문맥. StartRequest에 있는 값만 담는다."""
@@ -268,10 +275,16 @@ class SignHypothesis:
     confidence: float | None = None
     calibrated: bool = False
     is_question: bool | None = None
+    fallback_reason: SignFallbackReason | None = None
+    fallback_retryable: bool | None = None
 
     def __post_init__(self) -> None:
         _require_positive("last_sequence", self.last_sequence)
         _validate_optional_confidence(self.confidence, self.calibrated)
+        if self.fallback_reason is not None and self.tokens:
+            raise ValueError("fallback hypothesis must not contain tokens")
+        if self.fallback_retryable is not None and self.fallback_reason is None:
+            raise ValueError("fallback_retryable requires fallback_reason")
 
     @property
     def glosses(self) -> tuple[str, ...]:
@@ -429,6 +442,24 @@ class SignRecognizer(Protocol):
     def open(self, ctx: RequestContext) -> SignRecognitionSession:
         """요청 Session을 만들며 모델 준비 중 ModelUnavailableError가 날 수 있다."""
         ...
+
+
+@runtime_checkable
+class VideoSignRecognitionSession(Protocol):
+    """랜드마크 변환 없이 원본 영상 청크를 받는 외부 CV 세션."""
+
+    def feed(self, chunk: VideoChunkInput) -> None: ...
+
+    def finalize(self) -> SignHypothesis: ...
+
+    def close(self) -> None: ...
+
+
+@runtime_checkable
+class VideoSignRecognizer(Protocol):
+    """원본 JPEG를 직접 처리하는 수어 인식 Engine."""
+
+    def open(self, ctx: RequestContext) -> VideoSignRecognitionSession: ...
 
 
 @runtime_checkable

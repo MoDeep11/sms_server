@@ -187,7 +187,7 @@ FE ─COMMIT─────────────▶ BE ─Commit + half-close
 ### Fallback과 신뢰도
 
 - `confidence`는 선택이다. 모델이 제공하지 않으면 비워 두며 BE는 값을 지어내지 않는다.
-- `LOW_CONFIDENCE`는 보정된 신뢰도가 있고 기준값이 설정됐을 때만 쓴다. 후보 기준값은 0.60이지만 모델별 보정을 확인하기 전까지 기본은 꺼짐이다.
+- 외부 CV가 최종 `FALLBACK/LOW_CONFIDENCE`를 반환하면 AI는 CV의 판정을 그대로 전달하고 LLM/TTS를 실행하지 않는다. AI 자체 `LOW_CONFIDENCE_THRESHOLD`는 fallback을 확정하지 않은 로컬·mock 인식 결과에만 적용하며 기본은 꺼짐이다.
 - 인식 결과가 비었거나 입력 품질이 나빠 결과를 만들 수 없으면 `POOR_INPUT_QUALITY`다.
 - `FallbackResult.message`는 기본 안내 문구이며 FE에 보낼 최종 문구는 BE가 정할 수 있다.
 - `confidence`는 `float`(단정밀도)다. 0.95가 0.949999988…로 바뀌므로 BE는 FE JSON에 넣기 전에 소수 셋째 자리로 반올림한다. 기준값 비교는 AI 한 곳에서만 하며 BE는 다시 비교하지 않는다.
@@ -217,3 +217,21 @@ PYTHONPATH=src:src/app/generated .venv/bin/python -m app.grpc_main
 기본 주소는 `0.0.0.0:50051`이며 `GRPC_HOST`, `GRPC_PORT`, `LOG_LEVEL`로 변경한다. 동시 스트림 수는 `MAX_CONCURRENT_STREAMS`로 설정하며 기본값은 32다. 한도를 넘으면 gRPC `RESOURCE_EXHAUSTED`를 반환한다. 보정된 confidence에 대한 낮은 신뢰도 fallback은 기본적으로 꺼져 있고, `LOW_CONFIDENCE_THRESHOLD=0.60`처럼 설정하면 활성화된다.
 
 테스트는 생성 코드가 준비된 상태에서 `cd ai && .venv/bin/pytest`로 실행한다. Docker Compose를 사용할 때는 `docker compose up --build ai`로 실행한다.
+
+실제 CV 연동은 `ai/.env`에서 `AI_SIGN_BACKEND=real`로 설정한다. 빌드 전에 Release의
+`best.pt`를 `ai/sign_recognition/checkpoints/best.pt`에 내려받아 둔다. Docker 빌드는
+체크포인트와 매칭되는 `inference_profile.json`을 CV 이미지에 함께 넣으며, 서버 시작 시
+기존 모델 로더가 두 파일의 SHA256 일치를 다시 확인한다. 모델을 교체할 때는 두 파일을
+갱신하고 CV 이미지를 다시 빌드한다. 가중치가 없는 개발 환경에서 빌드 실패나 재시작
+루프가 생기지 않도록 CV 서비스는 기본 Compose 대상이 아니다.
+
+배포 CV 이미지는 TITAN Xp 호환 조건에 맞춰 PyTorch 2.9.1 CUDA 12.6 빌드를 고정하고
+`--device cuda`로 실행한다. Compose의 `gpus: all`이 NVIDIA GPU를 컨테이너에 전달하므로
+배포 호스트에 NVIDIA 드라이버와 NVIDIA Container Toolkit이 준비돼 있어야 한다.
+
+```bash
+docker compose --profile cv up --build
+```
+
+CV의 custom `Health` RPC가 `ready=true`를 반환해야 healthcheck가 통과하며, CV profile을
+활성화한 경우 AI 컨테이너는 그 이후 시작한다.

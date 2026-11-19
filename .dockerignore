@@ -1,0 +1,14 @@
+.git
+.env
+**/.env
+**/.venv
+**/__pycache__
+**/.pytest_cache
+backend/.gradle
+backend/build
+ai/artifacts
+ai/data
+ai/sign_recognition/checkpoints/*
+!ai/sign_recognition/checkpoints/best.pt
+*.log
+*.tmp

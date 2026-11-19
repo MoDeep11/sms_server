@@ -14,4 +14,5 @@ mkdir -p -- "${GENERATED_DIR}"
   --python_out="${GENERATED_DIR}" \
   --pyi_out="${GENERATED_DIR}" \
   --grpc_python_out="${GENERATED_DIR}" \
-  "${REPOSITORY_DIR}/contracts/proto/sms/ai/v1/sms_ai.proto"
+  "${REPOSITORY_DIR}/contracts/proto/sms/ai/v1/sms_ai.proto" \
+  "${REPOSITORY_DIR}/contracts/proto/cv/v1/cv_service.proto"

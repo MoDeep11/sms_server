@@ -72,9 +72,27 @@ services:
       REDIS_PORT: "6379"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
       REDIS_SSL_ENABLED: "false"
+      CV_GRPC_TARGET: "cv:50052"
     depends_on:
       redis:
         condition: service_healthy
+      cv:
+        condition: service_healthy
+        required: false
+    restart: unless-stopped
+
+  cv:
+    profiles: ["cv"]
+    gpus: all
+    build:
+      context: .
+      dockerfile: ai/Dockerfile.cv
+    healthcheck:
+      test: ["CMD", "python", "-m", "cv_pipeline.healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
     restart: unless-stopped
 
 volumes:
