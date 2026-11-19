@@ -9,7 +9,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import torch
+
+# torch ships only in the CV requirements, not ai/requirements.txt. Skip this
+# module instead of failing collection when it isn't installed.
+torch = pytest.importorskip("torch")
 
 from cv_pipeline.inference_worker import InferenceWorker
 from cv_pipeline.result_adapter import result_message, quality_fallback

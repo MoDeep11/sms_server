@@ -112,7 +112,7 @@ def replay(target,video,*,non_manual=True,timeout=120.,preview=False):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--target',default='127.0.0.1:50051');p.add_argument('--video',type=Path,required=True)
+    p.add_argument('--target',default='127.0.0.1:50052');p.add_argument('--video',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True);p.add_argument('--disable-question',action='store_true')
     p.add_argument('--preview',action='store_true');p.add_argument('--timeout',type=float,default=120)
     a=p.parse_args()

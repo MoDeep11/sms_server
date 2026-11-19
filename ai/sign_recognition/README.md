@@ -12,8 +12,10 @@ MediaPipe와 DWPose에서 직접 15fps로 재추출한 키포인트로 문장 �
 
 ```bash
 python -m pip install -r ai/requirements-cv-dev.txt
+export PYTHONPATH="$PWD/ai/src:$PWD/ai${PYTHONPATH:+:$PYTHONPATH}"
+
 python -m sign_recognition.inference --landmarks /path/to/landmarks.npz --device cpu
-python -m cv_pipeline.cv_service --bind 127.0.0.1:50051 --device cpu
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
 ```
 
 체크포인트는 별도 Release 자산에서 받아 이 디렉터리의 `checkpoints/best.pt`에 둔다. Release 주소와 SHA256은 [선정 기록](results/selection.json)에 있다. `inference_profile.json`은 해당 체크포인트 및 MediaPipe 입력 전용이다. 서버 시작 시 해시와 state dict를 확인한다.
