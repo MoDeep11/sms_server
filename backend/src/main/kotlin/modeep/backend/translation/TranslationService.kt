@@ -96,6 +96,10 @@ class TranslationService(
                 durationMs = chunk.input.durationMs,
                 sampleRateHz = chunk.input.sampleRateHz,
                 channels = chunk.input.channels,
+                sentAt = chunk.timestamp,
+                capturedAt = chunk.input.capturedAt,
+                locale = chunk.input.locale,
+                domainContext = chunk.input.domainContext,
             ),
             Base64.getDecoder().decode(chunk.input.contentBase64),
         )
@@ -114,6 +118,9 @@ class TranslationService(
                 frames = chunk.input.frames.map {
                     SignFrame(it.frameIndex, it.capturedAt, Base64.getDecoder().decode(it.contentBase64))
                 },
+                sentAt = chunk.timestamp,
+                nonManualFeaturesEnabled = chunk.input.nonManualFeaturesEnabled,
+                domainContext = chunk.input.domainContext,
             ),
         )
     }
@@ -176,7 +183,7 @@ class TranslationService(
             data = AckData(TranslationStatus.PROCESSING, command.input.lastSequence, duplicate = false),
         )
         // AI가 붙어 있으면 ACK를 [ai]가 먼저 보내고 commit을 넘긴다. 그래야 FINAL이 ACK보다 먼저 도착하지 않는다.
-        return if (ai != null) ai.committed(sessionId, command, ack) else ack
+        return if (ai != null) ai.committed(sessionId, mode, command, ack) else ack
     }
 
     /** 저장 실패 시 성공 ACK를 보내지 않는다. 클라이언트는 같은 청크를 재전송한다. */

@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.*
 
 @Service
@@ -45,6 +46,10 @@ class SpeechAudioService(
                     durationMs = chunk.durationMs,
                     sampleRateHz = chunk.sampleRateHz,
                     channels = chunk.channels,
+                    sentAt = chunk.sentAt,
+                    capturedAt = chunk.capturedAt,
+                    locale = chunk.locale,
+                    domainContext = chunk.domainContext,
                 ),
             )
         }
@@ -69,5 +74,32 @@ class SpeechAudioService(
         val missing = missingSequences(chunks.findSequences(translation).toHashSet(), lastSequence)
         if (missing.isEmpty()) translation.status = TranslationStatus.PROCESSING
         return missing
+    }
+
+    /**
+     * [fromSequence] 이상으로 저장된 청크를 순번 순서로 돌려준다. AI 스트림을 새로 열어 DB의 청크를 다시 보낼 때 쓴다.
+     * 재전송용 값을 저장하기 전에 들어온 행은 받은 시각과 기본 locale(ko-KR)로 채운다.
+     */
+    @Transactional(readOnly = true)
+    fun storedChunks(requestId: UUID, fromSequence: Int): List<StoredSpeechAudio> {
+        val translation = translations.findByRequestId(requestId) ?: return emptyList()
+        return chunks.findBySpeechTranslationAndSequenceGreaterThanEqualOrderBySequence(translation, fromSequence).map {
+            val receivedAt = it.receivedAt.atZone(ZoneId.systemDefault()).toInstant()
+            StoredSpeechAudio(
+                SpeechAudioChunk(
+                    requestId = requestId,
+                    sequence = it.sequence,
+                    encoding = it.encoding,
+                    durationMs = it.durationMs,
+                    sampleRateHz = it.sampleRateHz,
+                    channels = it.channels,
+                    sentAt = it.sentAt ?: receivedAt,
+                    capturedAt = it.capturedAt ?: it.sentAt ?: receivedAt,
+                    locale = it.locale ?: "ko-KR",
+                    domainContext = it.domainContext,
+                ),
+                it.audioData,
+            )
+        }
     }
 }
