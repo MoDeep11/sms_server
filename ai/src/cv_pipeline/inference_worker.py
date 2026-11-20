@@ -18,21 +18,22 @@ class InferenceDeadline(RuntimeError):pass
 
 
 class InferenceWorker:
-    def __init__(self, checkpoint: Path, profile: Path, *, device='cpu', max_inflight=8) -> None:
+    def __init__(self, checkpoint: Path, profile: Path, *, device='cpu', max_inflight=8,
+                 input_source='mediapipe') -> None:
         native = json.loads(profile.read_text()).get('schema_version') == 'sms-native15-profile-v1'
         if native:
             from sign_recognition.inference import NativeSession
-            self.base = NativeSession(checkpoint, profile=profile, device=device, input_source='mediapipe')
+            self.base = NativeSession(checkpoint, profile=profile, device=device, input_source=input_source)
         else:
-            self.base = SentenceSession(checkpoint, profile=profile, device=device, input_source='mediapipe')
+            self.base = SentenceSession(checkpoint, profile=profile, device=device, input_source=input_source)
         if not native and (self.base.checkpoint['model_name'] != 'tcn' or self.base.profile.get('seed') != 42
                 or self.base.profile.get('input_adaptation') != 'restore30'):
             raise ValueError('Service v1 requires the evaluated TCN/restore30 deployment')
         self.checkpoint_sha256, self.profile_sha256 = file_sha256(checkpoint), file_sha256(profile)
         self.model_version = self.base.checkpoint['model_name'] + (
             '-native15-' if native else '-seed42-') + self.checkpoint_sha256[:12]
-        self.time_policy = ('mediapipe-capture15-nearest-grid-v1-native15' if native
-                            else 'mediapipe-capture15-nearest-grid-v1-restore30')
+        self.time_policy = (f'{input_source}-capture15-nearest-grid-v1-native15' if native
+                            else f'{input_source}-capture15-nearest-grid-v1-restore30')
         self.capacity = BoundedSemaphore(max_inflight)
         self.lock = Lock()
         self.priority = Lock()

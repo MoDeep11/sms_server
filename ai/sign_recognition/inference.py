@@ -42,13 +42,15 @@ class NativeSession:
             raise ValueError('Expected a native15 inference profile')
         if self.profile['checkpoint_sha256'] != file_sha256(checkpoint):
             raise ValueError('Profile belongs to a different checkpoint')
-        if self.profile['input_source'] != input_source:
+        compatible = self.profile.get('compatible_input_sources',[self.profile['input_source']])
+        if input_source not in compatible:
             raise ValueError('Profile belongs to a different extractor')
+        self.calibration_source = self.profile.get('calibration_source',self.profile['input_source'])
         if config['task'] != 'sentence' or config.get('fps') != 15:
             raise ValueError('Expected a native15 sentence checkpoint')
         self.question_enabled = True
         self.input_source = input_source
-        self.time_policy = 'mediapipe-capture15-nearest-grid-v1-native15'
+        self.time_policy = f'{input_source}-capture15-nearest-grid-v1-native15'
         self.checkpoint['model_name'] = config['architecture']
 
     @torch.inference_mode()
@@ -87,7 +89,8 @@ class NativeSession:
         if self.question_enabled and enough_face and question is not None:
             qscore = probability(profiles['question'], [float(question.cpu()[0])])
             if qscore is not None:
-                question_status = 'ok'
+                question_status = ('ok' if self.input_source==self.calibration_source
+                                   else 'experimental_domain_transfer')
         question_threshold = profiles['question'].get('threshold', .5)
         threshold = self.profile.get('abstention_threshold')
         review = (not tokens or confidence is None or (threshold is not None and confidence < threshold))
@@ -97,12 +100,15 @@ class NativeSession:
             'token_confidences': tokens, 'raw_score': scores['raw_score'],
             'confidence': confidence, 'sentence_confidence': confidence,
             'confidence_scope': 'sentence_exact_match',
-            'calibration_status': 'calibrated_native15' if confidence is not None else 'insufficient_calibration_data',
+            'calibration_status': ('calibrated_native15' if confidence is not None and self.input_source==self.calibration_source else
+                                   'transferred_dwpose15_unvalidated' if confidence is not None and self.input_source=='dwpose' else
+                                   'insufficient_calibration_data'),
             'is_question': qscore >= question_threshold if qscore is not None else None,
             'question_score': qscore, 'question_confidence': qscore, 'question_status': question_status,
             'status': 'needs_review' if review else 'ok', 'input_source': self.input_source,
             'input_frames': len(x), 'model_frames': len(x), 'model_timebase_fps': 15.,
-            'input_fps': 15., 'input_mapping_version': 'mediapipe-canonical74-v2',
+            'input_fps': 15., 'input_mapping_version': ('dwpose-coco-wholebody133-canonical74-v1'
+                                                        if self.input_source=='dwpose' else 'mediapipe-canonical74-v2'),
             'time_policy': self.time_policy, 'input_adaptation': 'native15',
         }
 

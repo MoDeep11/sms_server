@@ -1,14 +1,31 @@
 .git
 .env
 **/.env
-**/.venv
+**/.env.*
+!**/.env.example
+# .venv, .venv-cv, .venv-mlflow, ... (.venv-cv alone is several GB)
+**/.venv*
 **/__pycache__
+**/*.py[cod]
 **/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.idea
 backend/.gradle
 backend/build
 ai/artifacts
 ai/data
 ai/sign_recognition/checkpoints/*
 !ai/sign_recognition/checkpoints/best.pt
+# DWPose ONNX assets are baked into the CV image; skip interrupted downloads.
+ai/sign_recognition/dwpose_models/*.partial
+# Local experiment tracking, archives and dev-only dirs (not used by any Dockerfile)
+ai/mlflow.db*
+ai/mlruns
+ai/mlartifacts
+cv_ai_ignore
+ai/tests
+ai/benchmarks
+ai/scripts
 *.log
 *.tmp
