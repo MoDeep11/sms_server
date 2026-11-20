@@ -132,16 +132,28 @@ def main():
     p.add_argument('--profile',type=Path,default=NATIVE_PACKAGE/'inference_profile.json')
     p.add_argument('--limits',type=Path,default=ROOT/'ai/config/cv-service-limits.json')
     p.add_argument('--device',choices=['cpu','cuda','auto'],default='cpu')
+    p.add_argument('--extractor',choices=['dwpose','mediapipe'],default='dwpose')
+    p.add_argument('--dwpose-provider',choices=['cpu','cuda'],default='cpu')
+    p.add_argument('--dwpose-detector',type=Path,default=NATIVE_PACKAGE/'dwpose_models/yolox_l.onnx')
+    p.add_argument('--dwpose-pose',type=Path,default=NATIVE_PACKAGE/'dwpose_models/dw-ll_ucoco_384.onnx')
+    p.add_argument('--dwpose-confidence-threshold',type=float,default=.3)
     p.add_argument('--threads',type=int,default=4)
     p.add_argument('--max-streams',type=int,default=8)
     a=p.parse_args()
     if a.threads<1 or a.max_streams<1:p.error('Positive thread/stream limits required')
-    import torch,mediapipe as mp
-    if not hasattr(mp,'solutions'):raise RuntimeError('MediaPipe Holistic solutions API required')
+    import torch
     torch.set_num_threads(a.threads)
     limits=StreamLimits(**json.loads(a.limits.read_text()))
-    worker=InferenceWorker(a.checkpoint,a.profile,device=a.device)
-    servicer=CvServicer(worker,limits=limits,max_streams=a.max_streams)
+    worker=InferenceWorker(a.checkpoint,a.profile,device=a.device,input_source=a.extractor)
+    if a.extractor=='dwpose':
+        from .dwpose_extractor import DwPoseRuntime,DwPoseStreamExtractor
+        runtime=DwPoseRuntime(a.dwpose_detector,a.dwpose_pose,provider=a.dwpose_provider)
+        extractor_factory=lambda:DwPoseStreamExtractor(runtime,confidence_threshold=a.dwpose_confidence_threshold)
+    else:
+        import mediapipe as mp
+        if not hasattr(mp,'solutions'):raise RuntimeError('MediaPipe Holistic solutions API required')
+        extractor_factory=None
+    servicer=CvServicer(worker,limits=limits,max_streams=a.max_streams,extractor_factory=extractor_factory)
     server,port=create_server(servicer,a.bind,max_streams=a.max_streams)
     logging.basicConfig(level=logging.INFO)
     server.start();LOG.info('CV ready at %s, model=%s, limits=%s',a.bind,worker.model_version,asdict(limits))

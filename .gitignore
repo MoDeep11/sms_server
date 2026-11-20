@@ -36,6 +36,7 @@ backend/out/
 /.venv/
 /.venv-service/
 ai/.venv/
+ai/.venv-cv/
 ai/.venv-gpu/
 ai/venv/
 ai/__pycache__/
@@ -57,6 +58,8 @@ ai/data/*
 ai/artifacts/
 *.onnx
 *.pt
+# Interrupted model downloads (ai/scripts/download_dwpose_models.sh)
+ai/sign_recognition/dwpose_models/*.partial
 
 # Python build
 ai/build/

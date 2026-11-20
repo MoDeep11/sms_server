@@ -12,3 +12,4 @@ torch==2.5.1
 grpcio==1.76.0
 protobuf==4.25.9
 mediapipe==0.10.21
+onnxruntime-gpu==1.20.0

@@ -1,6 +1,11 @@
 {
   "checkpoint_sha256": "cd4e27b2c00b3fbd0a1483cdeaf895d4f5cbd1b99d56b6aa920e2da19def26e3",
   "input_source": "mediapipe",
+  "compatible_input_sources": [
+    "mediapipe",
+    "dwpose"
+  ],
+  "calibration_source": "mediapipe",
   "profiles": {
     "sentence": {
       "status": "fitted_REAL06",

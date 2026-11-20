@@ -98,6 +98,29 @@ class Native15HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different extractor'):
             NativeSession(self.checkpoint,profile=self.profile,input_source='dwpose',device='cpu')
 
+    def test_dwpose_transfer_is_explicit_and_can_return_glosses(self):
+        profile_path = self.folder / 'dwpose-profile.json'
+        content = json.loads(self.profile.read_text())
+        content['compatible_input_sources'] = ['mediapipe', 'dwpose']
+        content['calibration_source'] = 'mediapipe'
+        profile_path.write_text(json.dumps(content))
+        session = NativeSession(
+            self.checkpoint, profile=profile_path, input_source='dwpose', device='cpu'
+        )
+
+        value = session.predict_features(self.features)
+        self.assertEqual(value['glosses'], ['가다'])
+        self.assertEqual(value['input_source'], 'dwpose')
+        self.assertEqual(value['input_mapping_version'], 'dwpose-coco-wholebody133-canonical74-v1')
+        self.assertEqual(value['calibration_status'], 'transferred_dwpose15_unvalidated')
+        self.assertEqual(value['question_status'], 'experimental_domain_transfer')
+        # InferenceWorker adds these two fields on top of the session output.
+        value.update(model_version='test-model', profile_sha256='0' * 64)
+        result = result_message(value, utterance_id='test', processed=1, revision=1,
+                                is_final=True, observed_fps=15., domain_context='emergency')
+        self.assertEqual(result.calibration_status, pb.TRANSFERRED_DWPOSE15_UNVALIDATED)
+        self.assertIsNone(quality_fallback(result, .5))
+
     def test_all_missing_landmarks_are_rejected(self):
         value = self.session().predict_features(np.zeros_like(self.features))
         self.assertEqual(value['status'],'invalid_input')

@@ -10,6 +10,10 @@
 
 공통 proto의 CalibrationStatus에 **CALIBRATED_NATIVE15=7**이 추가됐다. backend 클라이언트를 최신 proto로 생성하고, 이 값과 confidence를 정상 native15 결과로 처리한다. 부족한 관측·빈 글로스·저신뢰 결과는 기존 FALLBACK 경로를 따른다. Python 서비스의 정상적인 최종 응답은 해당 보정 상태, model_timebase_fps=15, 같은 input_frames/model_frames를 포함한다.
 
+### DWPose 실시간 추출
+
+Compose CV 서비스의 기본 추출기는 DWPose whole-body ONNX다. `ai/scripts/download_dwpose_models.sh`로 공식 `yolox_l.onnx`와 `dw-ll_ucoco_384.onnx`를 받은 뒤 이미지를 빌드한다. DWPose 입력은 공동 학습된 native15 모델로 인식하지만 현재 confidence 보정기는 MediaPipe REAL06에서 적합됐으므로 `TRANSFERRED_DWPOSE15_UNVALIDATED`로 명시한다. 이 전이 상태만으로 글로스 결과를 막지는 않으며, confidence는 외부 최종 결과에 보정값으로 노출하지 않는다.
+
 요청·응답의 기존 필드 번호와 enum 값은 유지한다. 실제 JPEG 스트리밍 검증 범위는 [검증 기록](../ai/sign_recognition/results/verification.json)에 있다.
 
 ### 기존 계약 세부 사항
