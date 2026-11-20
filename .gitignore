@@ -90,3 +90,10 @@ docker-compose.override.yml
 ai/assets/*.wav
 ai/benchmarks/out/
 ai/benchmarks/results/
+
+# MLflow local tracking data / client venv (never commit experiment stores)
+ai/.venv-mlflow/
+ai/mlflow.db
+ai/mlflow.db-*
+ai/mlartifacts/
+ai/mlruns/
