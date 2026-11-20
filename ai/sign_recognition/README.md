@@ -78,6 +78,53 @@ python -m sign_recognition.training.evaluate --checkpoint /data/native15/models/
 
 기본 seed는 42·123·2026이며 `--seed`로 한 개만 실행할 수 있다. 학습·입력·어휘 identity가 같으면 같은 output에서 이어 학습한다. epoch·학습 조건을 바꾸는 후속 실험은 새 output을 쓴다. 원시 데이터·체크포인트·특징 캐시는 Git에서 제외한다.
 
+## MLflow 실험 추적 (선택)
+
+`training.train`(→ `engine.run_training`) 학습은 환경변수로 켤 때만 MLflow에 기록한다. 끄면(기본값) mlflow를 import하지 않으며 학습 동작은 변하지 않는다. 서버 연결·기록이 실패하면 경고 한 번을 남기고 그 학습에서만 추적을 끈다. 학습과 체크포인트에는 영향이 없다.
+
+```bash
+pip install -r requirements-mlflow.txt   # mlflow-skinny(클라이언트만). 전체 mlflow는 numpy 2용 pyarrow를 끌어와 numpy 1.26 학습 환경의 sklearn import를 깨뜨린다
+export MLFLOW_TRACKING_ENABLED=true
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5001   # 학습을 실행하는 머신 기준 주소
+export MLFLOW_EXPERIMENT_NAME=sms-sign-recognition
+export SMS_MLFLOW_LOG_CHECKPOINT=false            # true면 best.pt도 업로드(SHA256 일치 시)
+python -m sign_recognition.training.train --model tcn --sentence-manifest /data/sentence.jsonl --output /data/native15
+```
+
+**GPU 서버 주의:** `127.0.0.1`은 학습을 실행하는 머신 자신이다. GPU 서버에서 학습하면서 노트북의 서버(:5001)에 기록하려면 노트북에서 `ssh -R 5001:127.0.0.1:5001 <gpu-server>`로 역방향 터널을 열거나, GPU 서버에서 접근할 수 있는 주소를 지정한다. 아티팩트는 MLflow 서버가 artifact 프록시(`mlflow server`의 기본 `--serve-artifacts`)로 동작해야 원격에서 업로드된다.
+
+| 구분 | 기록 내용 |
+|---|---|
+| Params | config 전체(`architecture`, `id`, `seed`, `task`, `epochs`, `lr`, `weight_decay`, `batch_size`, `fps`, `mixture`, manifest/recipe/code SHA256 등), 실제 모델 인자 `model_args.*`, `optimizer.*`, `train.batch_size`(엔진 상수), `device`, `env.*`(torch·CUDA·GPU), `data.*`(identity, 표본 수, 학습/평가 source, 학습 signer) |
+| Epoch metrics (step=epoch) | `train_loss`, `val_wer`, `val_multi_wer`, `val_exact_match`(REAL08 selection), `epoch_wall_sec`, `peak_vram_bytes`(CUDA), `word_train_loss`(공동 학습) |
+| 최종 metrics | `best_epoch`, `best_val_*`, `epochs_completed`, `model_parameter_count`, `checkpoint_bytes`, `final/selection/<source>/*`(검증), `final/test/<source>/*`·`final/partial_test/<source>/*`(테스트: `wer`, `exact_match`, `multi_wer`, `token_macro_f1`, `batch1_p50/p95_ms`, `n`), `final/word_test/<source>/accuracy·macro_f1` |
+| Tags / Artifacts | `sms.identity`, `sms.config_id`, `sms.checkpoint_sha256`, `sms.device` / `run/config.json`, `run/history.json`, `run/result.json`, (선택) `checkpoints/best.pt` |
+
+Run은 태그 `sms.identity`(엔진 identity hash)로 찾는다. `last.pt`에서 재개하면 같은 Run을 다시 쓰고, 서버에 없는 epoch만 기록한다. 학습이 예외로 끝나면 Run은 `FAILED`(중단 시 `KILLED`)가 되고, 재개하면 다시 `RUNNING`이 된다. `result.json`이 이미 있는 실험을 다시 실행하면 누락된 epoch·최종 결과·artifact만 채운다(중복 없음). 서버 장애 동안 학습한 결과는 JSON만으로 나중에 동기화할 수 있다(torch 불필요).
+
+```bash
+python -m sign_recognition.training.mlflow_tracking sync /data/native15/models/tcn-sentence-seed42 [...]
+```
+
+### GPU 캠페인 결과 가져오기 (TCN·BiLSTM)
+
+`scripts/run_tcn_gpu_campaign.py`·`run_bilstm_gpu_campaign.py`는 이 엔진이 아니라 `cv_pipeline.train_sequence`로 학습하고, 실행할 때마다 그 소스와 runtime의 SHA256을 동결 기록과 대조한다. 그래서 캠페인 코드는 수정하지 않고, 캠페인이 이미 만든 JSON만 **읽어서** 올린다. 캠페인 디렉터리에는 아무것도 쓰지 않는다.
+
+```bash
+MLFLOW_TRACKING_ENABLED=true MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
+  python -m sign_recognition.training.mlflow_campaign ai/artifacts/sentence-tcn-gpu-benchmark-v1 ai/artifacts/sentence-bilstm-gpu-benchmark-v1
+# 일부만: --model tcn --seed 42
+```
+
+| 원본 | MLflow |
+|---|---|
+| `runs/<model>/seed-<n>/config.json`, `environment.json` | Params(학습 인자 전체, `model_args.*`, `data.feature_set_sha256.*`, `env.*`, `campaign`), 태그 `sms.trainer=cv_pipeline.train_sequence` |
+| `history.json` | `train_loss`, `val_loss`, `val_wer`, `val_multi_wer`, `val_exact_match`, `val_token_macro_f1`, `val_multi_token_macro_f1`, `epoch_wall_sec` (step=epoch, 엔진과 같은 이름) |
+| `reports/summary.json` (캠페인이 검증한 행) | `best_epoch`, `epochs_completed`, `model_parameter_count`, `checkpoint_bytes`, `final/val/<scope>/*`, `final/test/<scope>/*` (scope=`closed_all`·`closed_multi`·`closed_single`; `wer`·`exact_match`·`token_macro_f1`), `final/latency/{model_only,recognition}_p95_ms`(3 process 중앙값), `final/size/*` |
+| artifacts | `run/config.json`·`history.json`·`environment.json`, `campaign/summary.json`·`contract.json`, (선택) `checkpoints/best.pt` — summary의 SHA256과 일치할 때만 |
+
+Run identity는 `config.json`에서 `output`·`resume`을 뺀 값의 해시다. 같은 결과를 다른 경로로 복사해 가져와도 같은 Run이 되고, CPU 기준 결과(`device_resolved=cpu`)와는 구분된다. `summary.json`이 없으면(진행 중) epoch와 params만 올리고 Run은 `RUNNING`(캠페인 `failed`면 `FAILED`)으로 두며, 나중에 다시 실행하면 최종 결과만 이어서 채운다. `runs/diagnostic-*`(과적합 진단)는 정식 결과가 아니므로 가져오지 않는다. `run_cv15_campaign.py`는 신경망을 학습하지 않는다.
+
 ## 코드 구성
 
 `models/`는 SMS의 기존 BiLSTM·TCN·ST-GCN 인코더와 공동 학습 헤드를 연결한다. `training/`은 manifest 준비·학습·REAL06 보정·REAL08 선택·REAL17 평가를 제공한다. `preprocessing.py`, `inference.py`는 오프라인 Landmark 입력과 기존 CV 서비스에서 공유한다. `checkpoints/`에는 Git으로 `.gitkeep`만 공유하고 가중치는 Release 자산으로 전달한다.

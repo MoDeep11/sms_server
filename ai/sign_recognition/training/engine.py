@@ -18,6 +18,7 @@ from sklearn.metrics import average_precision_score, f1_score
 from cv_pipeline.sequence import file_sha256 as digest
 from cv_pipeline.sentence_runtime import write_json as save
 from .data import Samples, collate
+from .mlflow_tracking import TrainingTracker, data_params
 from ..models.recognizer import Recognizer
 
 from cv_pipeline.sequence import edit_alignment, sequence_metrics
@@ -250,6 +251,19 @@ def epoch_rows_for(rows, mixture, epoch):
 
 def run_training(config, train, validation, evaluation, vocabulary, device, word_data=None,
                  *, training_cutoff=None):
+    # Optional MLflow tracking (MLFLOW_TRACKING_ENABLED); a disabled tracker is a no-op and
+    # tracker errors never propagate. Only training errors reach the except branch.
+    tracker=TrainingTracker.from_env()
+    try:
+        return _run_training(config,train,validation,evaluation,vocabulary,device,word_data,
+                             training_cutoff=training_cutoff,tracker=tracker)
+    except BaseException as exc:
+        tracker.fail(exc)
+        raise
+
+
+def _run_training(config, train, validation, evaluation, vocabulary, device, word_data=None,
+                  *, training_cutoff=None, tracker):
     directory=CAMPAIGN/'models'/config['id']
     directory.mkdir(parents=True,exist_ok=True)
     ready=directory/'result.json'
@@ -262,6 +276,11 @@ def run_training(config, train, validation, evaluation, vocabulary, device, word
         result=json.loads(ready.read_text())
         if result['identity']!=identity or digest(best)!=result['checkpoint_sha256']:
             raise ValueError(f'Completed run differs from frozen experiment: {config["id"]}')
+        if tracker.enabled and (directory/'config.json').exists():
+            # Idempotent: backfills epochs/final results missed during an MLflow outage.
+            tracker.start(json.loads((directory/'config.json').read_text()),artifact_dir=directory,
+                          extra_params=data_params(train,evaluation),tags={'sms.device':device})
+            tracker.log_final(result,directory)
         return result
     seed=config['seed']
     seed_everything(seed)
@@ -279,11 +298,21 @@ def run_training(config, train, validation, evaluation, vocabulary, device, word
         optimizer.load_state_dict(state['optimizer'])
         history,best_rank,best_epoch=state['history'],tuple(state['best_rank']),state['best_epoch']
         restore_rng(state['rng'])
-    save(directory/'config.json',{'identity':identity,'configuration':config,'vocabulary':vocabulary,
-                                 'model_args':model.recognizer.model_args,'environment':environment(),
-                                 'train_count':len(train),'selection_count':len(validation),
-                                 'word_train_count':len(word_data['train']) if word_data else 0,
-                                 'word_vocabulary':word_vocabulary})
+    run_config={'identity':identity,'configuration':config,'vocabulary':vocabulary,
+                'model_args':model.recognizer.model_args,'environment':environment(),
+                'train_count':len(train),'selection_count':len(validation),
+                'word_train_count':len(word_data['train']) if word_data else 0,
+                'word_vocabulary':word_vocabulary}
+    save(directory/'config.json',run_config)
+    if tracker.enabled:
+        group=optimizer.param_groups[0]
+        tracker.start(run_config,artifact_dir=directory,tags={'sms.device':device},
+                      extra_params={'device':device,'optimizer':type(optimizer).__name__,
+                                    'optimizer.lr':group['lr'],'optimizer.weight_decay':group['weight_decay'],
+                                    'train.batch_size':BATCH_SIZE,'train.gradient_clip':5.,
+                                    'train.word_loss_weight':WORD_LOSS_WEIGHT if word_data else None,
+                                    **data_params(train,evaluation)})
+        tracker.log_epochs(history)  # resumed epochs not yet on the server (no-op otherwise)
     for epoch in range(len(history)+1,config['epochs']+1):
         if history and len(history)-best_epoch>=config['patience']:
             break
@@ -356,6 +385,7 @@ def run_training(config, train, validation, evaluation, vocabulary, device, word
         save_torch(last,{'identity':identity,'model':model.state_dict(),'optimizer':optimizer.state_dict(),
                          'history':history,'best_rank':best_rank,'best_epoch':best_epoch,'rng':capture_rng()})
         save(directory/'history.json',history)
+        tracker.log_epochs(history)  # after checkpoints are on disk
         print(config['id'],json.dumps(log,ensure_ascii=False),flush=True)
     model.load_state_dict(torch.load(best,map_location='cpu',weights_only=False)['model'])
     checkpoint_sha256=digest(best)
@@ -368,6 +398,7 @@ def run_training(config, train, validation, evaluation, vocabulary, device, word
             'train_samples':len(train),'test_evidence':results,
             'word_train_samples':len(word_data['train']) if word_data else 0,'word_test_evidence':word_results}
     save(ready,result)
+    tracker.log_final(result,directory)
     return result
 
 

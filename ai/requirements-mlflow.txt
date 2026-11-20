@@ -1,0 +1,10 @@
+# Optional MLflow experiment tracking for sign_recognition training.
+# Install ON TOP of the training environment only when tracking is wanted:
+#   pip install -r requirements-mlflow.txt
+# mlflow-skinny is the tracking client only (no server, no pandas/sqlalchemy), so it
+# does not touch the pinned torch / CUDA / numpy versions. Training without this
+# package works unchanged while MLFLOW_TRACKING_ENABLED is unset/false.
+# Do NOT install the full `mlflow` package into the training env: it pulls in a
+# pyarrow that requires numpy>=2, which breaks `import sklearn` under numpy==1.26.4.
+# Verified to resolve with numpy==1.26.4, protobuf==4.25.9 and torch==2.5.1.
+mlflow-skinny==3.18.0
