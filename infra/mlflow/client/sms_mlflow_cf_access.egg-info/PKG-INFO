@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: sms-mlflow-cf-access
+Version: 0.1.0
+Summary: Adds Cloudflare Access service-token headers to MLflow client requests (RequestHeaderProvider plugin)
+Requires-Python: >=3.9

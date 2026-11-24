@@ -95,9 +95,68 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  # --- MLflow Tracking Server (opt-in: `docker compose --profile mlflow up -d mlflow`) ---------------
+  # Plain `docker compose up -d` does not start these. Details: infra/mlflow/README.md
+  mlflow-db-init:
+    profiles: ["mlflow"]
+    image: postgres:15
+    restart: "no"
+    entrypoint: ["/bin/bash", "/init-db.sh"]
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: "${POSTGRES_USER:?POSTGRES_USER is required}"
+      PGPASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
+      MLFLOW_DB_NAME: "${MLFLOW_DB_NAME:-mlflow}"
+      MLFLOW_DB_USER: "${MLFLOW_DB_USER:-mlflow}"
+      MLFLOW_DB_PASSWORD: "${MLFLOW_DB_PASSWORD:?MLFLOW_DB_PASSWORD is required}"
+    volumes:
+      - ./infra/mlflow/init-db.sh:/init-db.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  mlflow:
+    profiles: ["mlflow"]
+    build:
+      context: ./infra/mlflow
+    image: sms-mlflow:3.18.0
+    restart: unless-stopped
+    environment:
+      MLFLOW_DB_HOST: db
+      MLFLOW_DB_PORT: "5432"
+      MLFLOW_DB_NAME: "${MLFLOW_DB_NAME:-mlflow}"
+      MLFLOW_DB_USER: "${MLFLOW_DB_USER:-mlflow}"
+      MLFLOW_DB_PASSWORD: "${MLFLOW_DB_PASSWORD:?MLFLOW_DB_PASSWORD is required}"
+      MLFLOW_ALLOWED_HOSTS: "${MLFLOW_ALLOWED_HOSTS:-sms-mlflow.hawon.dev,localhost,localhost:*,127.0.0.1:*,mlflow:*}"
+      MLFLOW_CORS_ALLOWED_ORIGINS: "${MLFLOW_CORS_ALLOWED_ORIGINS:-https://sms-mlflow.hawon.dev,http://localhost:*,http://127.0.0.1:*}"
+    ports:
+      # Loopback only. Public access goes through Cloudflare Tunnel + Access, never a published port.
+      - "127.0.0.1:${MLFLOW_PORT:-5001}:5001"
+    volumes:
+      - mlflow_artifacts:/mlflow/artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+      mlflow-db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
 volumes:
   # 기존 backend Compose 기본 볼륨을 그대로 재사용한다. 이름이 다르면 루트 .env에서 변경한다.
   pgdata:
     name: "${POSTGRES_VOLUME_NAME:-backend_pgdata}"
   redisdata:
     name: "${REDIS_VOLUME_NAME:-backend_redisdata}"
+  mlflow_artifacts:
+    name: "${MLFLOW_ARTIFACTS_VOLUME_NAME:-sms_mlflow_artifacts}"

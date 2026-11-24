@@ -1,0 +1,9 @@
+# MLflow Tracking Server image ONLY. Never install this into the training venv
+# (full `mlflow` pulls pyarrow>=numpy 2 and breaks numpy==1.26.4 / sklearn there).
+# The training side uses ai/requirements-mlflow.txt (mlflow-skinny==3.18.0).
+mlflow==3.18.0
+# Pinned to the combination already running the current SQLite server. Unpinned pip resolved
+# SQLAlchemy 2.1.x, where postgresql:// means psycopg3; the entrypoint also uses postgresql+psycopg2://.
+SQLAlchemy==2.0.58
+alembic==1.20.1
+psycopg2-binary==2.9.10
