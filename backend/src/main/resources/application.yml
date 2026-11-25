@@ -7,10 +7,6 @@ spring:
 
   jpa:
     open-in-view: false
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
 
   data:
     redis:
@@ -46,6 +42,17 @@ translation:
     # 합성 음성을 Redis에 두는 시간. FE는 FINAL을 받은 즉시 받아 간다.
     ttl: ${TRANSLATION_SPEECH_TTL:10m}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      # 여러 서비스 메트릭을 한 Prometheus에 모을 때 구분용
+      application: ${spring.application.name}
+
 logging:
   level:
     root: ${LOG_LEVEL:INFO}
+

@@ -12,6 +12,10 @@ spring:
     password: ${POSTGRES_PASSWORD}
 
   jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
     hibernate:
       ddl-auto: update
 

@@ -23,3 +23,14 @@ spring:
           target: ${AI_GRPC_TARGET}
           ssl:
             enabled: ${AI_GRPC_SSL_ENABLED}
+
+management:
+  server:
+    # actuator(/actuator/prometheus 등)를 공개 포트(8080)와 분리한다. 이 포트는 외부에 열지 않는다.
+    port: ${MANAGEMENT_PORT:8081}
+
+logging:
+  structured:
+    format:
+      # JSON 한 줄 로그. MDC(sessionId, requestId)가 필드로 들어간다.
+      console: ${LOG_FORMAT:ecs}

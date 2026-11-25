@@ -4,6 +4,7 @@ import io.grpc.Status
 import io.grpc.stub.ClientCallStreamObserver
 import io.grpc.stub.ClientResponseObserver
 import modeep.backend.shared.TranslationMode
+import modeep.backend.translation.logging.withTranslationMdc
 import modeep.backend.translation.protocol.request.CommitCommand
 import modeep.backend.translation.protocol.request.MediaChunk
 import modeep.contracts.ai.v1.AIServiceGrpc
@@ -137,10 +138,13 @@ class AiTranslationClient(
             streams.remove(requestId, this)
             timeout?.cancel(false)
             if (result != null) {
-                try {
-                    onResult(result)
-                } catch (exception: Exception) {
-                    log.warn("AI result handler failed: requestId={}", requestId, exception)
+                // gRPC·타임아웃 스레드라 요청 스레드의 MDC가 없다. 결과 처리 로그에도 같은 ID가 붙도록 다시 넣는다.
+                withTranslationMdc(sessionId, requestId) {
+                    try {
+                        onResult(result)
+                    } catch (exception: Exception) {
+                        log.warn("AI result handler failed: requestId={}", requestId, exception)
+                    }
                 }
             }
             return true
