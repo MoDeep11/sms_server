@@ -60,6 +60,7 @@ ai/artifacts/
 *.pt
 # Interrupted model downloads (ai/scripts/download_dwpose_models.sh)
 ai/sign_recognition/dwpose_models/*.partial
+ai/sign_recognition/rtmw_models/*.partial
 
 # Python build
 ai/build/

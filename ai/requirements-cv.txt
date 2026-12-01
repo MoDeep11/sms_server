@@ -13,3 +13,6 @@ grpcio==1.76.0
 protobuf==4.25.9
 mediapipe==0.10.21
 onnxruntime-gpu==1.20.0
+tqdm==4.67.1
+# RTMLib must be installed with --no-deps from requirements-cv-rtmw.txt;
+# its upstream CPU onnxruntime dependency would overwrite onnxruntime-gpu.

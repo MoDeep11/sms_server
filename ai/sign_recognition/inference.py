@@ -9,6 +9,7 @@ import torch
 from cv_pipeline.cv_result import ctc_scores
 from cv_pipeline.sequence import file_sha256
 from cv_pipeline.sentence_runtime import resolve_device
+from cv_pipeline.observation_quality import QUALITY_POLICY
 
 from .models import Recognizer
 from .preprocessing import load_landmarks, validate_features
@@ -28,7 +29,12 @@ class NativeSession:
     def __init__(self, checkpoint, *, profile=None, device='auto', input_source='mediapipe'):
         checkpoint = Path(checkpoint)
         self.device = resolve_device(device)
-        self.checkpoint = torch.load(checkpoint, map_location='cpu', weights_only=False)
+        self.profile = json.loads(Path(profile or PACKAGE/'inference_profile.json').read_text())
+        if self.profile.get('schema_version') != 'sms-native15-profile-v1':
+            raise ValueError('Expected a native15 inference profile')
+        if self.profile['checkpoint_sha256'] != file_sha256(checkpoint):
+            raise ValueError('Profile belongs to a different checkpoint')
+        self.checkpoint = torch.load(checkpoint, map_location='cpu', weights_only=True)
         config = self.checkpoint['config']
         self.model = Recognizer(config['architecture'], len(self.checkpoint['vocabulary']),
                                 config['task'], config['ablation'],
@@ -37,25 +43,38 @@ class NativeSession:
         self.model.load_state_dict(self.checkpoint['model'], strict=True)
         self.model.eval()
         self.id_to_gloss = {int(index): label for label, index in self.checkpoint['vocabulary'].items()}
-        self.profile = json.loads(Path(profile or PACKAGE/'inference_profile.json').read_text())
-        if self.profile.get('schema_version') != 'sms-native15-profile-v1':
-            raise ValueError('Expected a native15 inference profile')
-        if self.profile['checkpoint_sha256'] != file_sha256(checkpoint):
-            raise ValueError('Profile belongs to a different checkpoint')
         compatible = self.profile.get('compatible_input_sources',[self.profile['input_source']])
         if input_source not in compatible:
             raise ValueError('Profile belongs to a different extractor')
         self.calibration_source = self.profile.get('calibration_source',self.profile['input_source'])
+        if input_source=='rtmw':
+            evidence=self.profile.get('calibration_evidence',{})
+            if (self.profile['input_source']!='rtmw' or self.calibration_source!='rtmw'
+                    or self.profile.get('calibration_mode')!='own_REAL06'
+                    or evidence.get('checkpoint_sha256')!=self.profile['checkpoint_sha256']
+                    or evidence.get('input_source')!='rtmw'
+                    or evidence.get('calibration_signers')!=['REAL06']
+                    or evidence.get('selection_signers')!=['REAL08']):
+                raise ValueError('RTMW requires its own checkpoint/extractor REAL06 calibration evidence')
         if config['task'] != 'sentence' or config.get('fps') != 15:
             raise ValueError('Expected a native15 sentence checkpoint')
         self.question_enabled = True
         self.input_source = input_source
+        self.mapping_version = ('coco133-canonical74-v1' if input_source=='rtmw' else
+                                'dwpose-coco-wholebody133-canonical74-v1' if input_source=='dwpose' else
+                                'mediapipe-canonical74-v2')
         self.time_policy = f'{input_source}-capture15-nearest-grid-v1-native15'
         self.checkpoint['model_name'] = config['architecture']
 
     @torch.inference_mode()
-    def predict_features(self, features, sample_id='sentence'):
+    def predict_features(self, features, sample_id='sentence', *, quality=None):
         x = validate_features(features)
+        if quality is None and self.input_source=='rtmw':
+            raise ValueError('RTMW requires training-matched detector-score quality')
+        if quality is not None:
+            quality=np.asarray(quality,np.float32)
+            if quality.shape!=(len(x),) or not np.isfinite(quality).all() or ((quality<0)|(quality>1)).any():
+                raise ValueError('Expected one finite [0,1] quality value per frame')
         observed = x[:, 296:370] > .5
         hands = observed[:, :42].any(1)
         valid = observed.any(1)
@@ -67,10 +86,11 @@ class NativeSession:
                 'calibration_status': 'input_rejected', 'question_status': 'input_rejected',
                 'is_question': None, 'input_source': self.input_source,
                 'input_frames': len(x), 'model_frames': 0, 'model_timebase_fps': 15.,
+                'input_mapping_version': self.mapping_version, 'time_policy': self.time_policy,
             }
         values = torch.from_numpy(x.copy()).unsqueeze(0).to(self.device)
         mask = torch.ones(1, len(x), dtype=torch.bool, device=self.device)
-        quality = torch.from_numpy(observed.mean(1).astype(np.float32)).unsqueeze(0).to(self.device)
+        quality = torch.from_numpy((observed.mean(1).astype(np.float32) if quality is None else quality).copy()).unsqueeze(0).to(self.device)
         logits, _, question = self.model(values, mask, quality)
         scores = ctc_scores(logits[0].cpu(), self.id_to_gloss, float(valid.mean()))
         profiles = self.profile['profiles']
@@ -107,8 +127,8 @@ class NativeSession:
             'question_score': qscore, 'question_confidence': qscore, 'question_status': question_status,
             'status': 'needs_review' if review else 'ok', 'input_source': self.input_source,
             'input_frames': len(x), 'model_frames': len(x), 'model_timebase_fps': 15.,
-            'input_fps': 15., 'input_mapping_version': ('dwpose-coco-wholebody133-canonical74-v1'
-                                                        if self.input_source=='dwpose' else 'mediapipe-canonical74-v2'),
+            'input_fps': 15., 'input_mapping_version': self.mapping_version,
+            'quality_input_policy': QUALITY_POLICY if self.input_source=='rtmw' else 'caller_supplied_or_observation_fraction',
             'time_policy': self.time_policy, 'input_adaptation': 'native15',
         }
 
@@ -120,10 +140,19 @@ def main():
     parser.add_argument('--landmarks', type=Path, required=True)
     parser.add_argument('--device', choices=('auto', 'cpu', 'cuda'), default='cpu')
     parser.add_argument('--threads', type=int, default=2)
+    parser.add_argument('--input-source',choices=('rtmw','dwpose','mediapipe'))
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
-    session = NativeSession(args.checkpoint, profile=args.profile, device=args.device)
-    print(json.dumps(session.predict_features(load_landmarks(args.landmarks)), ensure_ascii=False))
+    source=args.input_source or json.loads(args.profile.read_text())['input_source']
+    session = NativeSession(args.checkpoint, profile=args.profile, device=args.device,input_source=source)
+    features=load_landmarks(args.landmarks)
+    quality=None
+    with np.load(args.landmarks,allow_pickle=False) as data:
+        if 'quality' in data:quality=np.asarray(data['quality'],np.float32)[:len(features)]
+        elif 'detector_score' in data and 'landmark_mask' in data:
+            from cv_pipeline.observation_quality import observation_quality
+            quality=observation_quality(data['detector_score'],data['landmark_mask'])[:len(features)]
+    print(json.dumps(session.predict_features(features,quality=quality), ensure_ascii=False))
 
 
 if __name__ == '__main__':

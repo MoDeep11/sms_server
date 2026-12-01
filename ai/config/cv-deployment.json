@@ -1,13 +1,63 @@
 {
   "default_model": "tcn",
-  "default_seed": 123,
+  "default_seed": 42,
   "input_adaptation": "native15",
   "checkpoint": "ai/sign_recognition/checkpoints/best.pt",
   "profile": "ai/sign_recognition/inference_profile.json",
-  "checkpoint_sha256": "cd4e27b2c00b3fbd0a1483cdeaf895d4f5cbd1b99d56b6aa920e2da19def26e3",
+  "checkpoint_sha256": "039586501e031fc5ed8dbe80fa362337087a906e6ed5d66c5fd42726ffacae33",
   "vocabulary": "ai/sign_recognition/vocabulary.json",
-  "selection_origin": "three_seed_mean_REAL08_multi_wer_then_all_wer_and_best_seed_within_recipe",
-  "test_scope": "REAL17_3015_clips_603_five_angle_utterances_reused_test",
-  "benchmark_csv": "ai/sign_recognition/results/benchmark.csv",
-  "checkpoint_release_url": "https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b"
+  "selection_origin": "explicit_user_choice_20261201_R5_TCN_seed42_based_on_camera_feedback_and_frozen_benchmark; not global best score",
+  "test_scope": "REAL17_common3330_sentence3015_word315_reused_regression_test",
+  "benchmark_csv": "ai/sign_recognition/results/rtmw-benchmark.csv",
+  "checkpoint_release_url": "https://github.com/MoDeep11/sms_server/releases/tag/cv-rtmw-r5-20261201",
+  "model_id": "rtmw-data-r5-tcn-u97-seed42",
+  "profile_sha256": "da7d21bf04461f9afc7c7e3ad7a76b7c1372a3b864db1bc4c7b20a7190668989",
+  "vocabulary_sha256": "3a41f89266e0e022284596584e6529410ffa2d28e8e0c6bc837809fed84d360f",
+  "gloss_count": 97,
+  "ctc_outputs": 98,
+  "blank_id": 0,
+  "auxiliary_word_head": false,
+  "unsupported_training_glosses": [
+    "다리"
+  ],
+  "input_source": "rtmw",
+  "fps": 15,
+  "feature_dim": 465,
+  "mapping_version": "coco133-canonical74-v1",
+  "quality_input_policy": "detector-score-times-observation-mask-mean-v1",
+  "checkpoint_download_url": "https://github.com/MoDeep11/sms_server/releases/download/cv-rtmw-r5-20261201/best.pt",
+  "extractor": {
+    "name": "RTMW-x 384x288",
+    "person_detector": "YOLOX-M",
+    "rtmlib": "0.0.16",
+    "pose_input_hw": [
+      384,
+      288
+    ],
+    "person_input_hw": [
+      640,
+      640
+    ],
+    "threshold": 0.3,
+    "person_score_threshold": 0.5,
+    "nms_threshold": 0.45,
+    "person_tracking": "largest first; IoU>=.1; reset after31misses; per utterance",
+    "source_dataset": "rtmw-extract15-v1",
+    "assets": [
+      {
+        "name": "person.onnx",
+        "path": "ai/sign_recognition/rtmw_models/person.onnx",
+        "url": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip",
+        "sha256": "3dea6513388889f0fff4b77bf7a26013600321b9eb9ceb0e9a400a82572f5f23",
+        "archive": true
+      },
+      {
+        "name": "rtmw.onnx",
+        "path": "ai/sign_recognition/rtmw_models/rtmw.onnx",
+        "url": "https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.zip",
+        "sha256": "bd033156e5104c4f5d2edfe0453e02661e30a2f3da453ec93c8764d561b83054",
+        "archive": true
+      }
+    ]
+  }
 }

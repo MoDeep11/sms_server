@@ -14,6 +14,7 @@ from .inference_worker import InferenceBusy, InferenceDeadline
 from .proto.cv.v1 import cv_service_pb2 as pb
 from .result_adapter import result_message, quality_fallback
 from .stream_extractor import StreamExtractor, decode_jpeg, utc_nanoseconds, sample_capture_indices
+from .observation_quality import observation_quality
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ class Utterance:
     seen: dict[int, tuple[str,int,int]] = field(default_factory=dict)  # digest, UTC ns, request seq
     xy: list = field(default_factory=list)
     masks: list = field(default_factory=list)
+    scores: list = field(default_factory=list)
     times: list = field(default_factory=list)  # exact integer UTC nanoseconds
     processed: int = 0
     processed_request: int = 0
@@ -327,14 +329,22 @@ class StreamManager:
                             raise CvFault(pb.INVALID_MESSAGE,'Frame order conflicts with request sequence order')
                     extraction_started=time.monotonic()
                     if state.extractor is None:state.extractor=self.factory()
-                xy,mask=state.extractor.process(packet.image)
+                observation=state.extractor.process(packet.image)
+                if len(observation)==3:
+                    xy,mask,scores=observation
+                else:
+                    xy,mask=observation
+                    scores=None
                 if np.asarray(xy).shape!=(74,2) or np.asarray(mask).shape!=(74,) or not np.isfinite(xy).all() or not np.isin(mask,(0,1)).all():
                     raise CvFault(pb.INTERNAL_ERROR,'Extractor returned invalid landmarks')
+                if scores is not None and (np.asarray(scores).shape!=(74,) or not np.isfinite(scores).all()):
+                    raise CvFault(pb.INTERNAL_ERROR,'Extractor returned invalid detector scores')
                 with state.cv:
                     if state.state not in (pb.RECEIVING,pb.FINALIZING):return
                     if state.started_ns is None:state.started_ns=packet.timestamp_ns
                     state.last_ns=packet.timestamp_ns
                     state.xy.append(np.asarray(xy,np.float32).copy());state.masks.append(np.asarray(mask,np.float32).copy())
+                    state.scores.append(None if scores is None else np.asarray(scores,np.float32).copy())
                     state.times.append(packet.timestamp_ns);state.processed+=1
                     state.extraction_ms+=(time.monotonic()-extraction_started)*1000
                     state.processed_request=packet.request_sequence;state.cv.notify_all()
@@ -362,7 +372,7 @@ class StreamManager:
                     logging.getLogger(__name__).exception('CV tracker cleanup failed')
                 finally:state.extractor=None
             state.pending.clear();state.pending_bytes=0
-            state.xy.clear();state.masks.clear();state.times.clear()
+            state.xy.clear();state.masks.clear();state.scores.clear();state.times.clear()
 
     def _cancel(self,state):
         if state.state not in (pb.FINALIZED,pb.FAILED):state.state=pb.CANCELLED
@@ -416,13 +426,17 @@ class StreamManager:
         result.request_sequence=request.request_sequence
         return result
 
-    def _snapshot(self,state):
+    def _snapshot(self,state,*,with_quality=False):
         times=np.asarray([(v-state.started_ns)/1e9 for v in state.times],np.float64)
         indices=sample_capture_indices(times,15.)
         xy=np.stack(state.xy)[indices];mask=np.stack(state.masks)[indices]
         if not mask.any():features=np.zeros((len(xy),465),np.float32)
         else:features,_=sentence_features(xy,mask)
-        return features
+        if not with_quality:return features
+        if not state.scores or all(s is None for s in state.scores):return features,None
+        if any(s is None for s in state.scores):raise ValueError('Mixed scored/unscored extractor observations')
+        quality=observation_quality(np.stack(state.scores)[indices],mask)
+        return features,quality
 
     def _finalize(self,state,request,deadline):
         started=time.monotonic()
@@ -439,8 +453,9 @@ class StreamManager:
                     event=self._event(request,pb.FALLBACK,utterance_id=state.name,fallback=pb.Fallback(
                         reason=pb.INVALID_TIMING,retryable=True,message='Insufficient frames or unsupported observed frame rate.'))
                     state.state=pb.FINALIZED;state.final_event=event;return event
-                features=self._snapshot(state);processed=state.processed_request
-            value=self.worker.predict(features,non_manual=state.non_manual,deadline=deadline)
+                features,quality=self._snapshot(state,with_quality=True);processed=state.processed_request
+            kwargs={'quality':quality} if quality is not None else {}
+            value=self.worker.predict(features,non_manual=state.non_manual,deadline=deadline,**kwargs)
             result=result_message(value,utterance_id=state.name,processed=processed,revision=state.revision+1,
                                   is_final=True,observed_fps=observed,domain_context=state.domain)
             result.cv_finalize_latency_ms=(time.monotonic()-started)*1000
@@ -477,12 +492,13 @@ class StreamManager:
             observed=self._fps(state)
             if not self.limits.min_observed_fps<=observed<=self.limits.max_observed_fps:
                 return completed([self._status(request,session,state)])
-            features=self._snapshot(state);processed=state.processed_request
+            features,quality=self._snapshot(state,with_quality=True);processed=state.processed_request
             state.preview_at=self.clock();state.preview_inflight=True
         def run():
             try:
                 value=self.worker.predict(features,non_manual=False,preview=True,
-                    deadline=time.monotonic()+self.limits.preview_interval_sec)
+                    deadline=time.monotonic()+self.limits.preview_interval_sec,
+                    **({'quality':quality} if quality is not None else {}))
                 with state.cv:
                     if state.state!=pb.RECEIVING:
                         return [self._event(request,pb.STATUS,utterance_id=state.name,status=pb.Status(state=state.state,detail='Preview superseded'))]

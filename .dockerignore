@@ -19,6 +19,7 @@ ai/sign_recognition/checkpoints/*
 !ai/sign_recognition/checkpoints/best.pt
 # DWPose ONNX assets are baked into the CV image; skip interrupted downloads.
 ai/sign_recognition/dwpose_models/*.partial
+ai/sign_recognition/rtmw_models/*.partial
 # Local experiment tracking, archives and dev-only dirs (not used by any Dockerfile)
 ai/mlflow.db*
 ai/mlruns

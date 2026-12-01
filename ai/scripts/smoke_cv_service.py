@@ -16,13 +16,25 @@ def main():
     p.add_argument('--video',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--checkpoint',type=Path,default=ROOT/'ai/sign_recognition/checkpoints/best.pt')
     p.add_argument('--profile',type=Path,default=ROOT/'ai/sign_recognition/inference_profile.json')
+    p.add_argument('--extractor',choices=('rtmw','dwpose','mediapipe'),default='rtmw')
+    p.add_argument('--device',choices=('cpu','cuda'),default='cpu')
+    p.add_argument('--rtmw-model-dir',type=Path,default=ROOT/'ai/sign_recognition/rtmw_models')
     a=p.parse_args()
     if a.output.exists():raise FileExistsError(a.output)
     torch.set_num_threads(4)
-    worker=InferenceWorker(a.checkpoint,a.profile)
+    worker=InferenceWorker(a.checkpoint,a.profile,device=a.device,input_source=a.extractor)
+    if a.extractor=='rtmw':
+        from cv_pipeline.rtmw_extractor import RtmwRuntime,RtmwStreamExtractor
+        runtime=RtmwRuntime(a.rtmw_model_dir/'person.onnx',a.rtmw_model_dir/'rtmw.onnx',provider=a.device,threads=2)
+        factory=lambda:RtmwStreamExtractor(runtime)
+    elif a.extractor=='dwpose':
+        from cv_pipeline.dwpose_extractor import DwPoseRuntime,DwPoseStreamExtractor
+        runtime=DwPoseRuntime(ROOT/'ai/sign_recognition/dwpose_models/yolox_l.onnx',ROOT/'ai/sign_recognition/dwpose_models/dw-ll_ucoco_384.onnx',provider=a.device)
+        factory=lambda:DwPoseStreamExtractor(runtime)
+    else:factory=None
     native=worker.time_policy.endswith('native15')
     limits=replace(StreamLimits(),preview_enabled=True)
-    servicer=CvServicer(worker,limits=limits)
+    servicer=CvServicer(worker,limits=limits,extractor_factory=factory)
     server,port=create_server(servicer,'127.0.0.1:0');server.start()
     try:
         normal=replay(f'127.0.0.1:{port}',a.video,preview=True)

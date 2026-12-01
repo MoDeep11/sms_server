@@ -1,0 +1,3 @@
+# Install only after requirements-cv.txt, using pip --no-deps.
+# The numpy/OpenCV/tqdm/onnxruntime-gpu dependencies are pinned there.
+rtmlib==0.0.16
