@@ -1,0 +1,169 @@
+{
+  "status": "passed",
+  "created_at_utc": "2026-12-01T10:54:13.918579+00:00",
+  "extractor_reference": "rtmw-extract15-v1 frozen hand_extractors, same exact weights and rtmlib0.0.16",
+  "comparisons": [
+    {
+      "sample": "NIA_SL_SEN0516_REAL01_F",
+      "frames": 24,
+      "coordinates_masks_bitwise_equal": true,
+      "score_max_abs_difference": 4.291534423828125e-05,
+      "score_tolerance": "rtol1e-5 atol1e-6",
+      "features_bitwise_equal": true
+    },
+    {
+      "sample": "NIA_SL_WORD1376_REAL01_F",
+      "frames": 24,
+      "coordinates_masks_bitwise_equal": true,
+      "score_max_abs_difference": 3.528594970703125e-05,
+      "score_tolerance": "rtol1e-5 atol1e-6",
+      "features_bitwise_equal": true
+    },
+    {
+      "sample": "NIA_SL_WORD0689_REAL01_F",
+      "frames": 24,
+      "coordinates_masks_bitwise_equal": true,
+      "score_max_abs_difference": 3.4332275390625e-05,
+      "score_tolerance": "rtol1e-5 atol1e-6",
+      "features_bitwise_equal": true
+    }
+  ],
+  "regression_samples": 3330,
+  "all_gloss_arrays_match_frozen_evaluator": true,
+  "rtmw_test": {
+    "sentence": {
+      "n": 3015,
+      "wer": 0.003519356460532931,
+      "substitutions": 13,
+      "deletions": 11,
+      "insertions": 11,
+      "reference_tokens": 9945,
+      "substitution_rate": 0.00130718954248366,
+      "deletion_rate": 0.0011060834590246355,
+      "insertion_rate": 0.0011060834590246355,
+      "sentence_exact_match": 0.988391376451078,
+      "sentences": 3015
+    },
+    "emergency_word": {
+      "n": 315,
+      "wer": 0.08888888888888889,
+      "substitutions": 11,
+      "deletions": 5,
+      "insertions": 12,
+      "reference_tokens": 315,
+      "substitution_rate": 0.03492063492063492,
+      "deletion_rate": 0.015873015873015872,
+      "insertion_rate": 0.0380952380952381,
+      "sentence_exact_match": 0.9111111111111111,
+      "sentences": 315
+    }
+  },
+  "model_parameters": 999238,
+  "extractor_latency": {
+    "n": 63,
+    "p50_ms": 38.710064720362425,
+    "p95_ms": 74.83997596427798,
+    "scope": "YOLOX-M+RTMW+adapter; shared GPU with active training, JPEG decode excluded; not capacity benchmark"
+  },
+  "sdk_latency": {
+    "n": 3330,
+    "p50_ms": 2.768785459920764,
+    "p95_ms": 4.214437818154692,
+    "scope": "synchronized features+quality through SDK; shared GPU, no extraction/network/LLM"
+  },
+  "environment": {
+    "torch": "2.11.0+cu128",
+    "onnxruntime": "1.18.0",
+    "opencv": "4.11.0",
+    "numpy": "1.26.4",
+    "gpu": "NVIDIA GeForce RTX 2080 Ti"
+  },
+  "docker_verified": false,
+  "full_backend_llm_tts_e2e_verified": false,
+  "cpu_reference": {
+    "status": "passed",
+    "provider": "CPUExecutionProvider",
+    "checks": [
+      {
+        "sample": "NIA_SL_SEN0516_REAL01_F",
+        "coordinates_masks_scores_bitwise_equal": true
+      },
+      {
+        "sample": "NIA_SL_WORD1376_REAL01_F",
+        "coordinates_masks_scores_bitwise_equal": true
+      },
+      {
+        "sample": "NIA_SL_WORD0689_REAL01_F",
+        "coordinates_masks_scores_bitwise_equal": true
+      }
+    ],
+    "scope": "same JPEG complete detector+pose+tracker+mapping, one frame each; CPU bitwise; GPU numerical reproducibility is separate"
+  },
+  "booth_single_stream_microbenchmark": {
+    "status": "passed",
+    "created_at_utc": "2026-12-01T11:02:08.102693+00:00",
+    "training_paused_during_measurement": true,
+    "scope": "one local stream, three REAL01 Train originals; JPEG roundtrip90; extractor latency excludes JPEG decode/encode, video read and startup; not accuracy or multi-stream capacity benchmark",
+    "extractor": {
+      "n": 178,
+      "p50_ms": 45.99093925207853,
+      "p95_ms": 46.882688463665545,
+      "mean_ms": 45.99213017820475
+    },
+    "runs": [
+      {
+        "sample": "NIA_SL_SEN0516_REAL01_F",
+        "frames": 65,
+        "glosses": [
+          "학교",
+          "가다"
+        ],
+        "confidence": 0.9941521979033497,
+        "inference_ms": 197.80201325193048,
+        "extractor_p50_ms": 46.09484528191388,
+        "extractor_p95_ms": 46.97563084773719
+      },
+      {
+        "sample": "NIA_SL_WORD1376_REAL01_F",
+        "frames": 65,
+        "glosses": [
+          "목"
+        ],
+        "confidence": 0.9873377791261038,
+        "inference_ms": 3.043570090085268,
+        "extractor_p50_ms": 45.88626394979656,
+        "extractor_p95_ms": 46.61390606779605
+      },
+      {
+        "sample": "NIA_SL_WORD0689_REAL01_F",
+        "frames": 63,
+        "glosses": [
+          "통증"
+        ],
+        "confidence": 0.9921220789448383,
+        "inference_ms": 5.480908788740635,
+        "extractor_p50_ms": 45.67247559316456,
+        "extractor_p95_ms": 46.4020564686507
+      }
+    ],
+    "environment": {
+      "torch": "2.11.0+cu128",
+      "onnxruntime": "1.18.0",
+      "numpy": "1.26.4",
+      "opencv": "4.11.0",
+      "gpu": "NVIDIA GeForce RTX 2080 Ti"
+    },
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ]
+  },
+  "final_sdk_regression": {
+    "status": "passed",
+    "samples": 3330,
+    "all_predictions_match": true,
+    "checkpoint_loading": "weights_only=True after SHA256 check",
+    "source_sha256": "c23226490336f4c1200e89b9047daea4f4583c33d16cd5a7051e62e3af65885b"
+  },
+  "gpu_numerical_reproducibility_note": "separate runs also observed score abs delta0.00244 and xy0.000122px; CPU complete pipeline bitwise matches; do not claim every GPU score bitwise identical"
+}

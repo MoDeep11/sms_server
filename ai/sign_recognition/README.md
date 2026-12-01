@@ -1,136 +1,75 @@
-# SMS native 15fps 수어 인식
+# SMS RTMW native15 수어 인식
 
-현재 연동 기본 모델은 **TCN seed123, MediaPipe·DWPose 공동 학습**이다. REAL08의 3seed 평균 다중 글로스 WER로 구성을 고르고 그 안에서 최저 WER seed를 선택했다. REAL17의 MediaPipe 입력에서 문장 완전 일치율 **97.94%**, Macro-F1 **99.40%**, WER **0.62%**다. 이 구성의 3seed 문장 완전 일치율은 **97.80% ± 0.34pp**다.
+현재 서비스 선택은 **RTMW-x 384×288 + R5 TCN 97라벨 seed42**입니다. 실제 문장과 응급 단어를 동일한 lexical CTC로 출력합니다. 모델 ID는 `rtmw-data-r5-tcn-u97-seed42`입니다.
 
-가중치 [best.pt 다운로드](https://github.com/MoDeep11/sms_server/releases/download/native15-handoff-20261118-cd4e27b2c00b/best.pt) 후 checkpoints/best.pt에 저장한다. [Release](https://github.com/MoDeep11/sms_server/releases/tag/native15-handoff-20261118-cd4e27b2c00b)에 매칭된 보정·어휘와 SHA256SUMS도 제공한다.
+- 구조·입력·학습 과정·선정 근거: [Softwave architecture](../../docs/softwave/architecture.md)
+- 수치·비교·검증 범위·운영 점검: [Softwave benchmark](../../docs/softwave/benchmark.md)
+- 가중치: [R5 RTMW CV bundle](https://github.com/MoDeep11/sms_server/releases/tag/cv-rtmw-r5-20261201)
 
-MediaPipe와 DWPose에서 직접 15fps로 재추출한 키포인트로 문장 글로스를 인식한다. TCN·BiLSTM·ST-GCN은 기존 SMS의 인코더를 공유하고, 공동 학습은 문장 CTC와 응급 단어 분류 및 질문·약한 unknown 감독을 함께 사용한다.
+## 설치 및 실행
 
-## 설치와 추론
-
-저장소 루트에서 Python 3.10~3.12 환경을 준비한다.
-
-```bash
-python -m pip install -r ai/requirements-cv-dev.txt
-export PYTHONPATH="$PWD/ai/src:$PWD/ai${PYTHONPATH:+:$PYTHONPATH}"
-
-python -m sign_recognition.inference --landmarks /path/to/landmarks.npz --device cpu
-python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 --device cpu
-```
-
-체크포인트는 별도 Release 자산에서 받아 이 디렉터리의 `checkpoints/best.pt`에 둔다. Release 주소와 SHA256은 [선정 기록](results/selection.json)에 있다. `inference_profile.json`은 해당 체크포인트 및 MediaPipe 입력 전용이다. 서버 시작 시 해시와 state dict를 확인한다. Compose 배포에서는 두 파일을 CV 이미지에 포함하므로 모델 변경 후 이미지를 다시 빌드한다.
-
-Compose의 CV 이미지는 실제 GPU 배포용으로 PyTorch 2.9.1+cu126과 `--device cuda`를 사용하며 `gpus: all`로 실행한다. CPU에서 수동 검증하려면 Compose 밖에서 명령을 덮어써 `--device cpu`로 실행한다.
-
-실제 MP4에서 JPEG를 전송하는 검사는 저장소 루트에서 실행한다.
+저장소 루트에서 CV 전용 Python3.10~3.12 환경을 사용합니다. LLM/STT/TTS 환경과 분리합니다.
 
 ```bash
-python ai/scripts/smoke_cv_service.py --video /path/to/sentence.mp4 --output /tmp/native15-smoke.json
+python -m pip install -r ai/requirements-cv.txt
+python -m pip install --no-deps -r ai/requirements-cv-rtmw.txt
+export PYTHONPATH="$PWD/ai/src:$PWD/ai"
+python ai/scripts/download_rtmw_models.py --download
+python -m cv_pipeline.cv_service --bind 127.0.0.1:50052 \
+  --device cuda --extractor rtmw --rtmw-provider cuda --threads 2
 ```
 
-이 검사는 로컬 gRPC의 START·JPEG·15fps 추출·preview·FLUSH·최종 결과·질문 비활성 경로를 실행한다. backend에서 사용할 요청과 응답은 [공통 CV 계약](../../contracts/README.md)에 있다.
-
-## Landmark 입력
-
-`preprocessing.py`는 기존 SMS의 canonical74와 전처리를 재사용한다. NPZ 입력은 다음 중 하나다.
-
-| 키 | 형식 |
-|---|---|
-| `xy` | float32 [T,74,2], 픽셀 좌표. 왼손 21, 오른손 21, 얼굴 20, 몸 12 순서 |
-| `landmark_mask` | [T,74], 관측 1·미관측 0 |
-| `timestamp_sec` | 선택 사항 [T], 증가하는 15fps 관측 시각 |
-| `features` | 전처리된 입력을 사용할 경우 float32 [T,465] |
-| `frame_mask` | features의 선택 사항 [T], 유효한 prefix와 뒤쪽 패딩 |
-
-Raw MediaPipe 정규화 좌표를 사용할 때는 이미지의 가로·세로를 곱해 픽셀 좌표로 만들고 `mediapipe-canonical74-v2`로 매핑한다. 손의 좌우와 관측 마스크를 보존한다. 전체 문장 단위로 입력하며 입력 한 프레임은 모델 한 프레임이다. CLI는 JSON의 `glosses`에 순서 있는 문자열 배열을 반환한다.
-
-모델의 CTC 어휘는 `vocabulary.json`의 50개이며 blank=0이다. 응급 50개는 별도 단어 헤드의 감독 어휘다. 두 과제 목록은 병원·불가능이 겹쳐 고유 표기가 98개다. 문장 헤드의 실제 지원 어휘와 단어 헤드 어휘는 각각 보존한다.
-
-`confidence`는 REAL06에서 문장 완전 일치 여부로 보정한 확률이며 관절 관측 점수와 구분한다. `is_question`은 얼굴 관측과 유효 보정이 있을 때 반환한다. 미관측·비활성 질문은 null이며 protobuf optional 필드는 미설정이다. unknown 감독은 글로스 사이의 약한 라벨 공백을 사용한 실험이다. 자연 카메라 환경, 새로운 문장 순서와 검수된 무의미 동작에 대한 후속 평가는 계속 필요하다.
-
-## 세 구조와 3개 seed 비교
-
-[benchmark.csv](results/benchmark.csv)는 같은 REAL17 Test, seed 42·123·2026, 각 최대 6epoch 결과다. MediaPipe 단독 문장 모델 세 구조와 두 추출기 공동 학습 TCN을 함께 기록한다. REAL01~16 중 REAL06·08을 제외한 촬영자가 Train, REAL06은 보정, REAL08은 체크포인트·threshold 선택이다. 모든 각도·추출본은 같은 촬영자 분할을 따른다. 문장 3,015편은 603개 촬영 묶음의 다섯 각도다.
-
-모델 선정 기준과 구조별 평균·표준편차, 선택 checkpoint의 hash와 한계는 [selection.json](results/selection.json)에 기록한다. 구성은 REAL08 다중 글로스 WER·전체 WER의 3seed 평균으로 선택하고, 그 구성 안에서 REAL08 점수가 가장 좋은 seed의 체크포인트를 사용한다. 이전 seed42의 Test는 이미 공개된 자료이므로, 이번 비교는 같은 Test를 재사용한 평가다.
-
-CSV의 `p95_latency_ms`는 RTX 2080 Ti FP32 batch 1에서 준비된 특징의 전송·추론·디코딩 시간이다. JPEG 전송·MediaPipe 추출·backend·LLM·TTS 전체 응답 시간은 실제 연동 검사에서 각각 측정한다. 모델 크기는 checkpoint의 실제 바이트와 활성 파라미터를 기록한다.
-
-## 재학습과 평가
-
-휴대용 JSONL manifest는 각 영상에 `sample_id`, `signer_id`, `angle`, `source`(mediapipe/dwpose), `glosses` 배열, `landmarks` NPZ 경로를 담는다. 경로는 manifest 기준 상대 경로나 절대 경로다. 동일한 영상의 두 출처는 같은 `sample_uid`를 사용한다. 이미 검증한 캐시가 있으면 `cache`(features.npy·aux.npy 디렉터리), `start`, `end`, `frames`를 쓸 수 있다.
-
-```json
-{"sample_id":"NIA_SL_SEN0005_REAL01_F","sample_uid":"aihub103/sentence/NIA_SL_SEN0005_REAL01_F","signer_id":"REAL01","angle":"F","source":"mediapipe","glosses":["여기"],"landmarks":"features/REAL01/example.npz","question":-1}
-```
-
-기존 A·C를 직접 연결하려면 manifest의 `landmarks`에 A NPZ, `auxiliary`에 C NPZ 경로를 지정한다. A/C 해시와 시각을 확인하고 관측 점수·약한 unknown·질문 정답을 읽는다.
-
-학습용 NPZ에는 `unknown_weak_target` [T](-1 미확정, 0·1 약한 감독), `quality` [T](관측값 0~1)를 추가할 수 있다. 질문 감독은 manifest의 `question`(-1 미확정, 0·1 태그 정답)이다. 얼굴이 미관측인 표본에는 -1을 사용한다. 고립 단어 manifest는 실제 한 글로스씩 사용하며 `training/emergency_vocabulary.json`과 맞춘다. npy 캐시는 원천과 라벨·해시 검증을 끝낸 뒤 제공한다.
+비공개 Release에는 `GITHUB_TOKEN` 또는 `GH_TOKEN`이 필요합니다. 이미 자산이 있다면 네트워크 없이 다음을 실행합니다.
 
 ```bash
-python -m sign_recognition.training.train --model tcn --sentence-manifest /data/sentence.jsonl --output /data/native15
-python -m sign_recognition.training.train --model bilstm --sentence-manifest /data/sentence.jsonl --output /data/native15
-python -m sign_recognition.training.train --model stgcn --sentence-manifest /data/sentence.jsonl --output /data/native15
-python -m sign_recognition.training.train --model tcn --joint --sentence-manifest /data/sentence.jsonl --word-manifest /data/word.jsonl --output /data/native15
-python -m sign_recognition.training.evaluate --checkpoint /data/native15/models/tcn-sentence-seed42/best.pt --sentence-manifest /data/sentence.jsonl --output /data/evaluation
+python ai/scripts/download_rtmw_models.py \
+  --local-model-dir /path/to/extraction/models \
+  --local-checkpoint /path/to/rtmw-data-r5-tcn-u97-seed42/best.pt
 ```
 
-기본 seed는 42·123·2026이며 `--seed`로 한 개만 실행할 수 있다. 학습·입력·어휘 identity가 같으면 같은 output에서 이어 학습한다. epoch·학습 조건을 바꾸는 후속 실험은 새 output을 쓴다. 원시 데이터·체크포인트·특징 캐시는 Git에서 제외한다.
+모든 자산이 준비된 후 같은 스크립트를 인자 없이 실행하면 SHA만 검증합니다. 모델·프로필·어휘는 `ai/config/cv-deployment.json`에 고정되어 있습니다. 모델 파일과 RTMW/YOLOX-M ONNX는 일반 Git에 넣지 않습니다. 기동 중 다운로드하지 않습니다.
 
-## MLflow 실험 추적 (선택)
+RTMLib를 일반 설치하면 CPU `onnxruntime` 패키지가 GPU Runtime을 덮어쓸 수 있으므로 반드시 위 `--no-deps` 설치를 사용합니다. CUDA provider 비활성화는 기동 오류로 드러납니다. Docker 이미지 빌드 검증 상태와 로컬 검증 환경 차이는 부스 벤치마크 문서를 확인합니다.
 
-`training.train`(→ `engine.run_training`) 학습은 환경변수로 켤 때만 MLflow에 기록한다. 끄면(기본값) mlflow를 import하지 않으며 학습 동작은 변하지 않는다. 서버 연결·기록이 실패하면 경고 한 번을 남기고 그 학습에서만 추적을 끈다. 학습과 체크포인트에는 영향이 없다.
+## 입력 계약
+
+입력은 native15, canonical74, 전체 발화입니다. `xy`는 픽셀 좌표 `[T,74,2]`, `landmark_mask`는 이진 `[T,74]`, `detector_score`는 원래의 RTMW 점수 `[T,74]`입니다. RTMW 출력133점에서 왼손21·오른손21·얼굴20·몸12로 매핑합니다.
+
+특징 입력은 float32 `[T,465]`입니다. 반드시 같은 프레임 인덱스로 `quality[T] = mean(clip(detector_score,0,1)*landmark_mask)`도 전달합니다. RTMW 경로는 quality가 없으면 거부하며 마스크 평균으로 대체하지 않습니다. `frame_mask` 패딩이 있는 파일은 유효 prefix만 사용합니다.
 
 ```bash
-pip install -r requirements-mlflow.txt   # mlflow-skinny(클라이언트만). 전체 mlflow는 numpy 2용 pyarrow를 끌어와 numpy 1.26 학습 환경의 sklearn import를 깨뜨린다
-export MLFLOW_TRACKING_ENABLED=true
-export MLFLOW_TRACKING_URI=http://127.0.0.1:5001   # 학습을 실행하는 머신 기준 주소
-export MLFLOW_EXPERIMENT_NAME=sms-sign-recognition
-export SMS_MLFLOW_LOG_CHECKPOINT=false            # true면 best.pt도 업로드(SHA256 일치 시)
-python -m sign_recognition.training.train --model tcn --sentence-manifest /data/sentence.jsonl --output /data/native15
+python -m sign_recognition.inference --landmarks /path/to/features-with-quality.npz \
+  --input-source rtmw --device cuda
 ```
 
-**GPU 서버 주의:** `127.0.0.1`은 학습을 실행하는 머신 자신이다. GPU 서버에서 학습하면서 노트북의 서버(:5001)에 기록하려면 노트북에서 `ssh -R 5001:127.0.0.1:5001 <gpu-server>`로 역방향 터널을 열거나, GPU 서버에서 접근할 수 있는 주소를 지정한다. 아티팩트는 MLflow 서버가 artifact 프록시(`mlflow server`의 기본 `--serve-artifacts`)로 동작해야 원격에서 업로드된다.
+```python
+from sign_recognition.inference import NativeSession
+session = NativeSession('ai/sign_recognition/checkpoints/best.pt',
+    profile='ai/sign_recognition/inference_profile.json',
+    input_source='rtmw', device='cuda')
+result = session.predict_features(features, quality=quality)
+print(result['glosses'])
+```
 
-| 구분 | 기록 내용 |
-|---|---|
-| Params | config 전체(`architecture`, `id`, `seed`, `task`, `epochs`, `lr`, `weight_decay`, `batch_size`, `fps`, `mixture`, manifest/recipe/code SHA256 등), 실제 모델 인자 `model_args.*`, `optimizer.*`, `train.batch_size`(엔진 상수), `device`, `env.*`(torch·CUDA·GPU), `data.*`(identity, 표본 수, 학습/평가 source, 학습 signer) |
-| Epoch metrics (step=epoch) | `train_loss`, `val_wer`, `val_multi_wer`, `val_exact_match`(REAL08 selection), `epoch_wall_sec`, `peak_vram_bytes`(CUDA), `word_train_loss`(공동 학습) |
-| 최종 metrics | `best_epoch`, `best_val_*`, `epochs_completed`, `model_parameter_count`, `checkpoint_bytes`, `final/selection/<source>/*`(검증), `final/test/<source>/*`·`final/partial_test/<source>/*`(테스트: `wer`, `exact_match`, `multi_wer`, `token_macro_f1`, `batch1_p50/p95_ms`, `n`), `final/word_test/<source>/accuracy·macro_f1` |
-| Tags / Artifacts | `sms.identity`, `sms.config_id`, `sms.checkpoint_sha256`, `sms.device` / `run/config.json`, `run/history.json`, `run/result.json`, (선택) `checkpoints/best.pt` |
+NPZ에는 `features`와 `quality`, 또는 `xy`·`landmark_mask`·`detector_score`·15fps `timestamp_sec`를 저장합니다. 입력 한 프레임은 모델 한 프레임이며30fps 복원은 하지 않습니다.
 
-Run은 태그 `sms.identity`(엔진 identity hash)로 찾는다. `last.pt`에서 재개하면 같은 Run을 다시 쓰고, 서버에 없는 epoch만 기록한다. 학습이 예외로 끝나면 Run은 `FAILED`(중단 시 `KILLED`)가 되고, 재개하면 다시 `RUNNING`이 된다. `result.json`이 이미 있는 실험을 다시 실행하면 누락된 epoch·최종 결과·artifact만 채운다(중복 없음). 서버 장애 동안 학습한 결과는 JSON만으로 나중에 동기화할 수 있다(torch 불필요).
+## 출력과 지원 범위
+
+97개 Gloss ID1~97과 blank0, 총98개 CTC logit을 사용합니다. 문장과 고립 단어에 별도 분류 헤드를 사용하지 않습니다. 응급 E49는 포함하지만 신체 ‘다리’는 유효 학습 영상이 없어 미지원입니다. 교량 WORD1599로 대체하지 않았습니다.
+
+`confidence`는 해당 체크포인트·RTMW REAL06 자체 보정이며, 다른 추출기의 프로필을 허용하지 않습니다. `is_question`은 얼굴 관측·질문 기능·보정 상태에 따라 null일 수 있습니다. 토큰 emission 구간은 정답 단어 구간 경계와 다릅니다. UNKNOWN은 약한 프레임 보조 감독이고, CTC blank나97번째 어휘 밖 단어가 아닙니다. 현재 추론은 UNKNOWN 보조 출력을 별도 필터로 사용하지 않습니다.
+
+## 검증과 기존 기록
 
 ```bash
-python -m sign_recognition.training.mlflow_tracking sync /data/native15/models/tcn-sentence-seed42 [...]
+python ai/scripts/smoke_cv_service.py --extractor rtmw --device cuda \
+  --video /path/to/clip.mp4 --output /tmp/rtmw-smoke.json
 ```
 
-### GPU 캠페인 결과 가져오기 (TCN·BiLSTM)
+이 검사는 실제 RTMW factory와 gRPC START·JPEG·preview·FLUSH·질문off를 사용합니다. 새 촬영 정확도나 전체 백엔드·LLM·TTS 성능 검증과 구분합니다. proto와 외부 메시지 형식은 변경하지 않았습니다.
 
-`scripts/run_tcn_gpu_campaign.py`·`run_bilstm_gpu_campaign.py`는 이 엔진이 아니라 `cv_pipeline.train_sequence`로 학습하고, 실행할 때마다 그 소스와 runtime의 SHA256을 동결 기록과 대조한다. 그래서 캠페인 코드는 수정하지 않고, 캠페인이 이미 만든 JSON만 **읽어서** 올린다. 캠페인 디렉터리에는 아무것도 쓰지 않는다.
+선택한 R5의 고정 REAL17 RTMW 문장 완전일치98.84%, WER0.352%, 응급 단어 완전일치91.11%입니다. 모델 p95 약2.07ms는 준비된 특징부터 decode까지이며 전체 번역 응답 시간이 아닙니다.
 
-```bash
-MLFLOW_TRACKING_ENABLED=true MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
-  python -m sign_recognition.training.mlflow_campaign ai/artifacts/sentence-tcn-gpu-benchmark-v1 ai/artifacts/sentence-bilstm-gpu-benchmark-v1
-# 일부만: --model tcn --seed 42
-```
+`results/rtmw-benchmark.csv`, `rtmw-metrics.json`, `rtmw-config.json`, `rtmw-verification.json`이 이번 근거입니다. `results/benchmark.csv`와 `legacy-native15-*`는 이전 S50 문장CTC+별도 응급 단어 헤드 모델의 과거 기록입니다. 기존 `training/config.yaml` 및 학습 CLI는 그 이전 휴대용 실험 설정이며 이번 R5 전체 데이터 혼합을 재현하는 명령으로 간주하지 않습니다. 새 R5의 실제 설정은 `results/rtmw-config.json`과 부스 문서에 기록했습니다.
 
-| 원본 | MLflow |
-|---|---|
-| `runs/<model>/seed-<n>/config.json`, `environment.json` | Params(학습 인자 전체, `model_args.*`, `data.feature_set_sha256.*`, `env.*`, `campaign`), 태그 `sms.trainer=cv_pipeline.train_sequence` |
-| `history.json` | `train_loss`, `val_loss`, `val_wer`, `val_multi_wer`, `val_exact_match`, `val_token_macro_f1`, `val_multi_token_macro_f1`, `epoch_wall_sec` (step=epoch, 엔진과 같은 이름) |
-| `reports/summary.json` (캠페인이 검증한 행) | `best_epoch`, `epochs_completed`, `model_parameter_count`, `checkpoint_bytes`, `final/val/<scope>/*`, `final/test/<scope>/*` (scope=`closed_all`·`closed_multi`·`closed_single`; `wer`·`exact_match`·`token_macro_f1`), `final/latency/{model_only,recognition}_p95_ms`(3 process 중앙값), `final/size/*` |
-| artifacts | `run/config.json`·`history.json`·`environment.json`, `campaign/summary.json`·`contract.json`, (선택) `checkpoints/best.pt` — summary의 SHA256과 일치할 때만 |
-
-Run identity는 `config.json`에서 `output`·`resume`을 뺀 값의 해시다. 같은 결과를 다른 경로로 복사해 가져와도 같은 Run이 되고, CPU 기준 결과(`device_resolved=cpu`)와는 구분된다. `summary.json`이 없으면(진행 중) epoch와 params만 올리고 Run은 `RUNNING`(캠페인 `failed`면 `FAILED`)으로 두며, 나중에 다시 실행하면 최종 결과만 이어서 채운다. `runs/diagnostic-*`(과적합 진단)는 정식 결과가 아니므로 가져오지 않는다. `run_cv15_campaign.py`는 신경망을 학습하지 않는다.
-
-## 코드 구성
-
-`models/`는 SMS의 기존 BiLSTM·TCN·ST-GCN 인코더와 공동 학습 헤드를 연결한다. `training/`은 manifest 준비·학습·REAL06 보정·REAL08 선택·REAL17 평가를 제공한다. `preprocessing.py`, `inference.py`는 오프라인 Landmark 입력과 기존 CV 서비스에서 공유한다. `checkpoints/`에는 Git으로 `.gitkeep`만 공유하고 가중치는 Release 자산으로 전달한다.
-
-3seed 결과를 모두 준비한 뒤 CSV와 선정 자산을 생성한다.
-
-```bash
-python -m sign_recognition.training.export_results --runs /data/native15 --package ai/sign_recognition
-```
+이전 이미지로 복구할 때는 이전 checkpoint·profile·vocabulary·배포 설정을 모두 함께 복구합니다.

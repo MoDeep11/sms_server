@@ -39,7 +39,8 @@ class InferenceWorker:
         self.priority = Lock()
         self.final_waiters = 0
 
-    def predict(self, features: np.ndarray, *, non_manual: bool, deadline: float, preview=False) -> dict:
+    def predict(self, features: np.ndarray, *, non_manual: bool, deadline: float, preview=False,
+                quality: np.ndarray | None=None) -> dict:
         queued = time.monotonic()
         if not self.capacity.acquire(blocking=False):raise InferenceBusy('Inference queue is full')
         try:
@@ -64,7 +65,7 @@ class InferenceWorker:
                     else:
                         session.profile = {**self.base.profile, 'question':{
                             **self.base.profile['question'], 'model':None, 'calibrator':None}}
-                result = session.predict_features(features)
+                result = session.predict_features(features,**({'quality':quality} if quality is not None else {}))
                 result.setdefault('input_frames', len(features))
                 result.setdefault('model_frames', 0)  # rejected inputs never ran the model
                 result['time_policy'] = self.time_policy

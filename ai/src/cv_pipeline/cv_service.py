@@ -132,12 +132,15 @@ def main():
     p.add_argument('--profile',type=Path,default=NATIVE_PACKAGE/'inference_profile.json')
     p.add_argument('--limits',type=Path,default=ROOT/'ai/config/cv-service-limits.json')
     p.add_argument('--device',choices=['cpu','cuda','auto'],default='cpu')
-    p.add_argument('--extractor',choices=['dwpose','mediapipe'],default='dwpose')
+    p.add_argument('--extractor',choices=['rtmw','dwpose','mediapipe'],default='rtmw')
+    p.add_argument('--rtmw-provider',choices=['cpu','cuda'],default='cpu')
+    p.add_argument('--rtmw-detector',type=Path,default=NATIVE_PACKAGE/'rtmw_models/person.onnx')
+    p.add_argument('--rtmw-pose',type=Path,default=NATIVE_PACKAGE/'rtmw_models/rtmw.onnx')
     p.add_argument('--dwpose-provider',choices=['cpu','cuda'],default='cpu')
     p.add_argument('--dwpose-detector',type=Path,default=NATIVE_PACKAGE/'dwpose_models/yolox_l.onnx')
     p.add_argument('--dwpose-pose',type=Path,default=NATIVE_PACKAGE/'dwpose_models/dw-ll_ucoco_384.onnx')
     p.add_argument('--dwpose-confidence-threshold',type=float,default=.3)
-    p.add_argument('--threads',type=int,default=4)
+    p.add_argument('--threads',type=int,default=2)
     p.add_argument('--max-streams',type=int,default=8)
     a=p.parse_args()
     if a.threads<1 or a.max_streams<1:p.error('Positive thread/stream limits required')
@@ -145,7 +148,11 @@ def main():
     torch.set_num_threads(a.threads)
     limits=StreamLimits(**json.loads(a.limits.read_text()))
     worker=InferenceWorker(a.checkpoint,a.profile,device=a.device,input_source=a.extractor)
-    if a.extractor=='dwpose':
+    if a.extractor=='rtmw':
+        from .rtmw_extractor import RtmwRuntime,RtmwStreamExtractor
+        runtime=RtmwRuntime(a.rtmw_detector,a.rtmw_pose,provider=a.rtmw_provider,threads=a.threads)
+        extractor_factory=lambda:RtmwStreamExtractor(runtime)
+    elif a.extractor=='dwpose':
         from .dwpose_extractor import DwPoseRuntime,DwPoseStreamExtractor
         runtime=DwPoseRuntime(a.dwpose_detector,a.dwpose_pose,provider=a.dwpose_provider)
         extractor_factory=lambda:DwPoseStreamExtractor(runtime,confidence_threshold=a.dwpose_confidence_threshold)
