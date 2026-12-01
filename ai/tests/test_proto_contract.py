@@ -77,7 +77,10 @@ _TYPE_NAMES = {
 
 
 def _label(field: FieldDescriptor) -> str:
-    if field.label == FieldDescriptor.LABEL_REPEATED:
+    repeated = getattr(field, 'is_repeated', None)
+    if repeated is None:
+        repeated = field.label == FieldDescriptor.LABEL_REPEATED
+    if repeated:
         return "repeated"
     synthetic_or_none = field.containing_oneof is None or field.containing_oneof.name.startswith("_")
     if field.message_type is None and field.has_presence and synthetic_or_none:
