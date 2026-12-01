@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 import numpy as np
 import pytest
+pytest.importorskip('torch')  # CV-only dependency; keep the LLM/STT/TTS test env usable.
 from cv_pipeline.stream_session import StreamManager
 from cv_pipeline.observation_quality import observation_quality
 from cv_pipeline.stream_session import Utterance
