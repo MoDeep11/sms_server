@@ -3,6 +3,7 @@ package modeep.backend.translation.transport
 import io.micrometer.core.instrument.MeterRegistry
 import modeep.backend.shared.TranslationMode
 import modeep.backend.translation.TranslationService
+import modeep.backend.translation.logging.withTranslationMdc
 import modeep.backend.translation.metrics.Stage
 import modeep.backend.translation.metrics.timed
 import modeep.backend.translation.protocol.TranslationProtocolException
@@ -53,13 +54,15 @@ class TranslationStompController(
         message: Message<ByteArray>,
         headers: SimpMessageHeaderAccessor,
     ) {
-        meters.timed(Stage.HANDLE_TOTAL) {
-            val sessionId = sessionId(headers)
-            service.receive(
-                json = message.payload.toString(Charsets.UTF_8),
-                mode = translationMode(headers),
-                sessionId = sessionId,
-            ).forEach { response -> meters.timed(Stage.ACK_SEND) { sender.send(sessionId, response) } }
+        val sessionId = sessionId(headers)
+        withTranslationMdc(sessionId = sessionId) {
+            meters.timed(Stage.HANDLE_TOTAL) {
+                service.receive(
+                    json = message.payload.toString(Charsets.UTF_8),
+                    mode = translationMode(headers),
+                    sessionId = sessionId,
+                ).forEach { response -> meters.timed(Stage.ACK_SEND) { sender.send(sessionId, response) } }
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package modeep.backend.translation
 
 import io.grpc.Status
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -9,6 +10,9 @@ import modeep.backend.shared.TranslationMode
 import modeep.backend.shared.TranslationStatus
 import modeep.backend.translation.ai.AiResult
 import modeep.backend.translation.ai.AiTranslationClient
+import modeep.backend.translation.metrics.AI_DURATION_METRIC
+import modeep.backend.translation.metrics.AI_RESULTS_METRIC
+import modeep.backend.translation.metrics.AI_STREAM_ERRORS_METRIC
 import modeep.backend.translation.protocol.request.AudioChunk
 import modeep.backend.translation.protocol.request.AudioInput
 import modeep.backend.translation.protocol.request.CommitCommand
@@ -63,7 +67,8 @@ class TranslationAiBridgeTests {
     private val storedChunks = mockk<StoredChunkReader> {
         every { read(any(), any(), any()) } answers { db.tailMap(thirdArg<Int>()).values.toList() }
     }
-    private val bridge = TranslationAiBridge(client, sender, speech, storedChunks)
+    private val meters = SimpleMeterRegistry()
+    private val bridge = TranslationAiBridge(client, sender, speech, storedChunks, meters)
     private val ack = TranslationResponse("ACK", requestId, data = AckData(TranslationStatus.PROCESSING, 3, duplicate = false))
 
     @Test
@@ -270,6 +275,50 @@ class TranslationAiBridgeTests {
         disconnect(SESSION_ID)
 
         verify { client.cancel(requestId) }
+    }
+
+    @Test
+    fun `COMMIT 뒤 나온 결과는 결과 수와 처리 시간을 기록한다`() {
+        (1..3).forEach { store(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(it)) }
+        bridge.committed(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, commit(3), ack)
+
+        callbacks.last()(AiResult.Final(requestId, "안녕하세요", 0.9, null, 120))
+
+        val results = meters.get(AI_RESULTS_METRIC).tags("mode", "SPEECH_TO_TEXT", "outcome", "final", "code", "none").counter()
+        assertEquals(1.0, results.count())
+        assertEquals(1L, meters.get(AI_DURATION_METRIC).tags("mode", "SPEECH_TO_TEXT", "outcome", "final").timer().count())
+    }
+
+    @Test
+    fun `COMMIT 전에 끝난 결과는 처리 시간 없이 원래 코드로 결과 수만 기록한다`() {
+        store(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+
+        callbacks.last()(AiResult.Failed(requestId, Status.Code.UNAVAILABLE, "ai down"))
+
+        assertEquals(1.0, meters.get(AI_RESULTS_METRIC).tags("outcome", "failed", "code", "UNAVAILABLE").counter().count())
+        assertNull(meters.find(AI_DURATION_METRIC).timer())
+    }
+
+    @Test
+    fun `AI 오류와 fallback은 FE용 코드가 아니라 AI가 보낸 코드로 기록한다`() {
+        store(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+        callbacks.last()(AiResult.Error(requestId, "INVALID_MESSAGE", "x", true))
+        bridge.committed(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, commit(1), ack)
+        callbacks.last()(AiResult.Fallback(requestId, "LOW_CONFIDENCE", 0.2, "다시 시도해 주세요.", true))
+
+        assertEquals(1.0, meters.get(AI_RESULTS_METRIC).tags("outcome", "error", "code", "INVALID_MESSAGE").counter().count())
+        assertEquals(1.0, meters.get(AI_RESULTS_METRIC).tags("outcome", "fallback", "code", "LOW_CONFIDENCE").counter().count())
+    }
+
+    @Test
+    fun `스트림을 열지 못하거나 저장된 청크와 맞지 않으면 스트림 오류를 기록한다`() {
+        store(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, audio(1))
+        bridge.committed(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, commit(3), ack)
+        every { client.open(any(), any(), any(), any()) } returns false
+        bridge.committed(SESSION_ID, TranslationMode.SPEECH_TO_TEXT, commit(3), ack)
+
+        assertEquals(1.0, meters.get(AI_STREAM_ERRORS_METRIC).tags("reason", "sequence_mismatch").counter().count())
+        assertEquals(1.0, meters.get(AI_STREAM_ERRORS_METRIC).tags("reason", "open_failed").counter().count())
     }
 
     private fun store(sessionId: String, mode: TranslationMode, chunk: MediaChunk) {

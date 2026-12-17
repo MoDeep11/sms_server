@@ -1,9 +1,16 @@
 package modeep.backend.translation
 
 import io.grpc.Status
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import modeep.backend.shared.TranslationMode
 import modeep.backend.translation.ai.AiResult
 import modeep.backend.translation.ai.AiTranslationClient
+import modeep.backend.translation.metrics.AiOutcome
+import modeep.backend.translation.metrics.AiStreamError
+import modeep.backend.translation.metrics.aiDuration
+import modeep.backend.translation.metrics.aiResult
+import modeep.backend.translation.metrics.aiStreamError
 import modeep.backend.translation.protocol.request.CommitCommand
 import modeep.backend.translation.protocol.request.MediaChunk
 import modeep.backend.translation.protocol.response.FallbackData
@@ -44,6 +51,7 @@ class TranslationAiBridge(
     private val sender: TranslationSessionSender,
     private val speech: SynthesizedSpeechStore,
     private val storedChunks: StoredChunkReader,
+    private val meters: MeterRegistry = SimpleMeterRegistry(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val requests = ConcurrentHashMap<UUID, AiRequest>()
@@ -56,6 +64,9 @@ class TranslationAiBridge(
         val waiting = TreeMap<Int, MediaChunk>()
         var committed = false
 
+        /** COMMIT을 AI로 넘긴 시각(`System.nanoTime`). 0이면 아직 넘기지 않았다. */
+        var committedAt = 0L
+
         /** FE에 보낸 결과. null이면 아직 결과가 없다. */
         var result: TranslationResponse? = null
 
@@ -65,6 +76,7 @@ class TranslationAiBridge(
             nextSequence = 1
             waiting.clear()
             committed = false
+            committedAt = 0L
             result = null
         }
     }
@@ -85,6 +97,7 @@ class TranslationAiBridge(
                 }
                 // 재연결 뒤라면 앞 연결에서 저장된 청크가 DB에 있다. 이 청크도 이미 저장돼 있어 함께 읽힌다.
                 if (!replay(chunk.requestId, request)) {
+                    meters.aiStreamError(request.mode, AiStreamError.REPLAY_FAILED)
                     restart(chunk.requestId, request)
                     return
                 }
@@ -116,6 +129,7 @@ class TranslationAiBridge(
             }
             if (!request.streaming) open(requestId, request)?.let { return it }
             if (!replay(requestId, request)) {
+                meters.aiStreamError(request.mode, AiStreamError.REPLAY_FAILED)
                 restart(requestId, request)
                 return error(requestId, "STORAGE_UNAVAILABLE", "저장된 입력을 읽지 못했습니다. 다시 시도해 주세요.", retryable = true)
             }
@@ -126,11 +140,13 @@ class TranslationAiBridge(
                     request.nextSequence - 1,
                     command.input.lastSequence,
                 )
+                meters.aiStreamError(request.mode, AiStreamError.SEQUENCE_MISMATCH)
                 // 열어 둔 스트림이 AI 동시 스트림 자리를 차지하지 않도록 닫는다. 다음 COMMIT은 DB에서 처음부터 다시 보낸다.
                 restart(requestId, request)
                 return unavailable(requestId, "AI로 보낸 청크가 저장된 청크와 맞지 않습니다.")
             }
             request.committed = true
+            request.committedAt = System.nanoTime()
             sender.send(sessionId, ack)
             client.commit(command)
         }
@@ -175,7 +191,10 @@ class TranslationAiBridge(
             log.warn("AI stream could not be opened: requestId={}", requestId, exception)
             false
         }
-        if (!opened) return unavailable(requestId, "AI 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.")
+        if (!opened) {
+            meters.aiStreamError(request.mode, AiStreamError.OPEN_FAILED)
+            return unavailable(requestId, "AI 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.")
+        }
         request.streaming = true
         return null
     }
@@ -210,17 +229,21 @@ class TranslationAiBridge(
     /** gRPC 스레드에서 호출된다. 앞 스트림의 결과이거나 세션이 끝난 요청이면 버린다. */
     private fun complete(requestId: UUID, request: AiRequest, attempt: Int, result: AiResult) {
         fun current() = request.attempt == attempt && requests[requestId] === request
-        synchronized(request) {
+        val committedAt = synchronized(request) {
             if (!current()) return
             request.streaming = false
             request.waiting.clear()
+            request.committedAt
         }
+        var outcome = outcome(result)
         val response = try {
             response(requestId, request.mode, result)
         } catch (exception: DataAccessException) {
+            outcome = AiOutcome.CONVERSION_FAILED
             log.warn("Synthesized speech storage failed: requestId={}", requestId, exception)
             error(requestId, "STORAGE_UNAVAILABLE", "합성 음성을 저장하지 못했습니다. 다시 시도해 주세요.", retryable = true)
         } catch (exception: Exception) {
+            outcome = AiOutcome.CONVERSION_FAILED
             log.warn("AI result conversion failed: requestId={}", requestId, exception)
             error(requestId, "INTERNAL_ERROR", "번역 결과를 처리하지 못했습니다.", retryable = true)
         }
@@ -228,7 +251,28 @@ class TranslationAiBridge(
             if (!current()) return
             request.result = response
         }
+        record(request.mode, outcome, result, response, committedAt)
         sender.send(request.sessionId, response)
+    }
+
+    private fun outcome(result: AiResult): String = when (result) {
+        is AiResult.Final -> AiOutcome.FINAL
+        is AiResult.Fallback -> AiOutcome.FALLBACK
+        is AiResult.Error -> AiOutcome.ERROR
+        is AiResult.Failed -> AiOutcome.FAILED
+        is AiResult.TimedOut -> AiOutcome.TIMEOUT
+    }
+
+    /** `code`는 태그 값이 늘어나지 않도록 정해진 코드만 쓴다. AI 오류·gRPC 실패는 FE용 코드 대신 원래 코드(gRPC status)를 남긴다. */
+    private fun record(mode: TranslationMode, outcome: String, result: AiResult, response: TranslationResponse, committedAt: Long) {
+        val code = when {
+            outcome == AiOutcome.FAILED && result is AiResult.Failed -> result.status.name
+            outcome == AiOutcome.FALLBACK && result is AiResult.Fallback -> result.reason
+            outcome == AiOutcome.ERROR && result is AiResult.Error -> result.code
+            else -> response.error?.code
+        }
+        meters.aiResult(mode, outcome, code)
+        if (committedAt != 0L) meters.aiDuration(mode, outcome, System.nanoTime() - committedAt)
     }
 
     private fun response(requestId: UUID, mode: TranslationMode, result: AiResult): TranslationResponse = when (result) {

@@ -10,6 +10,7 @@ import modeep.backend.sign.SignFrameBatch
 import modeep.backend.sign.SignFrameService
 import modeep.backend.speech.SpeechAudioChunk
 import modeep.backend.speech.SpeechAudioService
+import modeep.backend.translation.logging.withTranslationMdc
 import modeep.backend.translation.metrics.Stage
 import modeep.backend.translation.metrics.timed
 import modeep.backend.translation.protocol.TranslationCommandDecoder
@@ -55,24 +56,28 @@ class TranslationService(
     fun receive(json: String, mode: TranslationMode, sessionId: String): List<TranslationResponse> = try {
         val command = meters.timed(Stage.DECODE) { decoder.decode(json, mode) }
 
-        log.debug(
-            "Accepted translation command: type={}, requestId={}",
-            command.javaClass.simpleName,
-            command.requestId,
-        )
-        if (mock != null) {
-            mock.respond(command, mode)
-        } else {
-            listOfNotNull(
-                when (command) {
-                    is AudioChunk -> storeAudio(command).also { forward(it, sessionId, mode, command) }
-                    is VideoChunk -> storeVideo(command).also { forward(it, sessionId, mode, command) }
-                    is CommitCommand -> commit(command, mode, sessionId)
-                },
+        withTranslationMdc(requestId = command.requestId) {
+            log.debug(
+                "Accepted translation command: type={}, requestId={}",
+                command.javaClass.simpleName,
+                command.requestId,
             )
+            if (mock != null) {
+                mock.respond(command, mode)
+            } else {
+                listOfNotNull(
+                    when (command) {
+                        is AudioChunk -> storeAudio(command).also { forward(it, sessionId, mode, command) }
+                        is VideoChunk -> storeVideo(command).also { forward(it, sessionId, mode, command) }
+                        is CommitCommand -> commit(command, mode, sessionId)
+                    },
+                )
+            }
         }
     } catch (exception: TranslationProtocolException) {
-        log.debug("Rejected translation command: code={}", exception.code)
+        withTranslationMdc(requestId = exception.requestId) {
+            log.debug("Rejected translation command: code={}", exception.code)
+        }
         listOf(
             TranslationResponse(
                 type = "ERROR",

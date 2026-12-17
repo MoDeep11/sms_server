@@ -20,17 +20,24 @@ logs/
 backend/.gradle/
 backend/build/
 backend/out/
+load-test/.gradle/
+load-test/build/
+load-test/.kotlin/
 
-# Gradle wrapper
-!backend/gradle/wrapper/gradle-wrapper.jar
+# Gradle wrapper (wrapper jar은 아래 *.jar 규칙 뒤에서 다시 포함한다)
 !backend/gradle/wrapper/gradle-wrapper.properties
 !backend/gradlew
 !backend/gradlew.bat
+!load-test/gradle/wrapper/gradle-wrapper.properties
+!load-test/gradlew
+!load-test/gradlew.bat
 
 # Java
 *.class
 *.jar
 *.war
+!backend/gradle/wrapper/gradle-wrapper.jar
+!load-test/gradle/wrapper/gradle-wrapper.jar
 
 # Python / FastAPI
 /.venv/
